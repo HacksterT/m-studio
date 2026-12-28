@@ -46,7 +46,7 @@ export interface Cut {
   timeline: boolean;
   problem: string | null;
   waiting: string[];
-  voiceover: { shot: string; words: string; url: string | null; price: number }[];
+  voiceover: { shot: string; words: string; url: string | null; price: number; old: boolean }[];
   music: { name: string; url: string | null }[];
   video: string | null;
   made_at: number | null;
@@ -65,6 +65,8 @@ export interface Episode {
   steps: { key: StepKey; label: string; done: boolean; now: boolean }[];
   gates: { refs: Gate; plan: Gate; cut: Gate };
   cast: Picture[];
+  /** Who speaks in this episode and has no voice yet. */
+  voiceless: string[];
   shots: Shot[];
   cut: Cut;
   takes_each: number;

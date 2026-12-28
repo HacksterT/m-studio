@@ -1,7 +1,7 @@
 ---
 type: prd
 feature: F02
-status: active
+status: completed
 created: 2026-12-28
 priority: high
 ---
@@ -26,9 +26,9 @@ The commands stay. The page calls the same functions, so the approvals, limits a
 |----|-------|----------|--------|
 | F02-S01 | Follow an episode on one page, from cast to release | Must-Have | Done |
 | F02-S02 | Edit the cut on the page | Must-Have | Done |
-| F02-S03 | Hear voices and choose them | Must-Have | Backlog |
+| F02-S03 | Hear voices and choose them | Must-Have | Done |
 
-A finished story's file is in `tasks/completed/`.
+Each story's file is beside this one.
 
 ## Agent handoff
 
@@ -48,7 +48,7 @@ Each story file is the whole prompt for one cloud-agent pull request. It carries
 
 ## Success Metrics
 
-- Episode 1 is made without typing a command.
+- An episode is made without typing a command.
 - Nothing is paid for that was not approved, and every button that spends says how much.
 
 ## Open Design Decisions

@@ -108,6 +108,15 @@ details { min-width: 0; }
 summary { font-size: .875rem; color: var(--soft); }
 pre { margin: .5rem 0 0; font: .8125rem/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+.voices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: .75rem; padding: 0; list-style: none; }
+.voices li { display: grid; gap: .5rem; align-content: start; justify-items: start; padding: .75rem; border: 1px solid var(--line);
+  border-radius: var(--corner); }
+.voices li.used { border-color: var(--go); }
+.voices .why { display: none; }
+.voices .now { color: var(--go); font-size: .875rem; }
+.inline { display: inline-flex; align-items: center; gap: .5rem; font-size: .875rem; color: var(--soft); }
+audio.short { width: min(20rem, 100%); }
+
 .takes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 45%), 1fr)); gap: 1rem; }
 .takes li { display: grid; gap: .5rem; align-content: start; }
 .look { display: block; padding: 0; background: none; border: 0; cursor: zoom-in; }

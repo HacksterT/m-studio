@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { count, dollars, type Picture, type Shot } from "./api";
 import { Editor, type EditorHandle } from "./edit";
 import { BudgetGate, Pay, useStudio, Viewer } from "./parts";
+import { Voices } from "./voices";
 
 const total = (items: { price: number }[]) => items.reduce((sum, item) => sum + item.price, 0);
 
@@ -22,8 +23,8 @@ export function Cast() {
   return (
     <>
       <p className="lead">
-        Every shot is rendered from these pictures, so a face or a room looks the same each time. Some
-        are made from another one, and wait until you have chosen it.
+        Every shot is rendered with these voices and from these pictures, so people and places stay the
+        same. Some pictures are made from another one, and wait until you have chosen it.
       </p>
       <BudgetGate which="refs" covers="It covers assets.md and refs.json as they are now.">
         <p>
@@ -33,7 +34,9 @@ export function Cast() {
           at {episode.takes_each} takes each.
         </p>
       </BudgetGate>
+      <Voices />
       <div className="bar">
+        <h2>Pictures</h2>
         <p>
           <strong>
             {chosen.length} of {cast.length}
@@ -376,6 +379,7 @@ export function CutStep() {
                 {v.shot}: “{v.words}”
               </p>
               {v.url ? <audio src={v.url} controls preload="metadata" /> : <p className="soft">Not made yet</p>}
+              {v.old && <p className="warn">Its words or voice have changed since it was read.</p>}
               {v.url && (
                 <Pay price={v.price} gate={gate} action="voiceover" body={{ again: [v.shot] }}>
                   Read it again

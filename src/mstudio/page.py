@@ -12,10 +12,20 @@ from urllib.parse import quote
 from mstudio.approvals import Scope, cut_scope, hashes, plan_scope, read_approval, refs_scope
 from mstudio.captions import without_captions
 from mstudio.ffmpeg import probe
+from mstudio.files import read_picks
 from mstudio.media import Media, MediaError, Prices, estimate_plan
 from mstudio.problem import StudioError
 from mstudio.refs import TAKES, Gallery, needed, prompt_for
-from mstudio.series import SERIES_DIR, Cast, check_series, episode_dir, plan_episode, read_cast
+from mstudio.series import (
+    SERIES_DIR,
+    VOICEOVER,
+    Cast,
+    check_series,
+    episode_dir,
+    plan_episode,
+    read_cast,
+    read_voices,
+)
 from mstudio.shoot import prepare
 from mstudio.spend import Budget
 from mstudio.timeline import FILE as TIMELINE
@@ -58,8 +68,13 @@ def show_episode(name: str, media: Media, root: Path = SERIES_DIR) -> dict:
         prices, off = None, str(e)
 
     pictures = _cast(series, plan.episode.number, cast, prices, root)
-    shots = _shots(name, prices, root)
-    cut = _cut(name, folder, prices, root)
+    voices = read_voices(series, cast, root)
+    shots = _shots(name, voices, prices, root)
+    cut = _cut(name, folder, voices, prices, root)
+    speak = dict.fromkeys(tag for shot in shots for tag, _ in shot["lines"])
+    if any(v["url"] is None for v in cut["voiceover"]):
+        speak[VOICEOVER] = None
+    voiceless = [tag for tag in speak if tag not in voices]
     to_make = [p["price"] for p in pictures if p["state"] in ("ready", "waiting")]
     whole = estimate_plan(plan, prices).total if prices else None
     gates = {
@@ -68,7 +83,7 @@ def show_episode(name: str, media: Media, root: Path = SERIES_DIR) -> dict:
         "cut": _gate(cut_scope(name, root), None),
     }
     done = {
-        "cast": all(p["state"] == "chosen" for p in pictures),
+        "cast": all(p["state"] == "chosen" for p in pictures) and not voiceless,
         "plan": gates["plan"]["state"] == "approved",
         "shots": all(s["chosen"] for s in shots),
         "cut": cut["video"] is not None,
@@ -87,6 +102,7 @@ def show_episode(name: str, media: Media, root: Path = SERIES_DIR) -> dict:
         ],
         "gates": gates,
         "cast": pictures,
+        "voiceless": voiceless,
         "shots": shots,
         "cut": cut,
         "takes_each": TAKES,
@@ -146,7 +162,7 @@ def _cast(series: str, episode: int, cast: Cast, prices: Prices | None, root: Pa
     return found
 
 
-def _shots(name: str, prices: Prices | None, root: Path) -> list[dict]:
+def _shots(name: str, voices: dict[str, str], prices: Prices | None, root: Path) -> list[dict]:
     run = prepare(name, root=root)
     picks, work = run.reel.picks(), run.work()
     found = []
@@ -160,6 +176,15 @@ def _shots(name: str, prices: Prices | None, root: Path) -> list[dict]:
             }
             for t in run.reel.takes(shot.id)
         ]
+        chosen = picks.get(shot.id, {}).get("take")
+        spoke = next(
+            (t.note.get("voices") or {} for t in run.reel.takes(shot.id) if t.number == chosen), {}
+        )
+        before = [tag for tag, voice in spoke.items() if voices.get(tag, voice) != voice]
+        remarks = [
+            f"Take {chosen} was rendered with an earlier voice for {tag}. A new take has this one"
+            for tag in before
+        ]
         found.append(
             {
                 "id": shot.id,
@@ -171,19 +196,21 @@ def _shots(name: str, prices: Prices | None, root: Path) -> list[dict]:
                 "pictures": list(shot.plan.pictures),
                 "missing": run.missing([shot]),
                 "problems": list(shot.problems),
-                "remarks": work[shot.id].remarks,
+                "remarks": [*work[shot.id].remarks, *remarks],
                 "planned": shot.plan.takes,
                 "to_render": len(work[shot.id].new) + len(work[shot.id].resume),
                 "to_pay": len(work[shot.id].new),
                 "price": run.price(shot, prices) if prices else 0,
                 "takes": takes,
-                "chosen": picks.get(shot.id, {}).get("take"),
+                "chosen": chosen,
             }
         )
     return found
 
 
-def _cut(name: str, folder: Path, prices: Prices | None, root: Path) -> dict:
+def _cut(
+    name: str, folder: Path, voices: dict[str, str], prices: Prices | None, root: Path
+) -> dict:
     plan, audio = plan_episode(name, root), folder.parent.parent / "audio"
     problem, waiting = None, []
     timeline = folder / TIMELINE
@@ -192,15 +219,17 @@ def _cut(name: str, folder: Path, prices: Prices | None, root: Path) -> dict:
             waiting = without_captions(name, root)
         except StudioError as e:
             problem = str(e)
-    voiceover = []
+    voiceover, picks = [], read_picks(folder)
     for file, shot, words in voice_files(plan):
-        sound = find_sound(folder, file)
+        sound, made = find_sound(folder, file), picks.get(file)
         voiceover.append(
             {
                 "shot": shot,
                 "words": words,
                 "url": file_url(sound, root) if sound else None,
                 "price": prices.narration(words) if prices else 0,
+                "old": made is not None
+                and (made["text"], made["voice"]) != (words, voices.get(VOICEOVER)),
             }
         )
     music = [
