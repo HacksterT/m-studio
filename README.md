@@ -67,7 +67,7 @@ scripts/m-studio-start.sh     # builds it, starts it and opens http://127.0.0.1:
 scripts/m-studio-stop.sh
 ```
 
-It follows an episode through five steps: cast, plan and budget, shots, cut, release. Each button does what the matching command below does, so the page and the commands can be mixed. Buttons that spend show their price and stay off until Troy approves a limit on the page or with `mstudio approve`.
+It follows an episode through five steps: cast, plan and budget, shots, cut, release. Each button does what the matching command below does, so the page and the commands can be mixed. The green bar says what to do next, and the button that moves a step forward is at its end. Buttons that spend show their price and stay off until Troy approves a limit on the page or with `mstudio approve`.
 
 The button at the top says whether media-services is connected. The scripts never start or stop it. Without it the page works, apart from making new pictures, clips and voiceover. Starting or stopping leaves a studio alone while it is busy with a job.
 

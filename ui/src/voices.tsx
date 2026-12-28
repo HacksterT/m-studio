@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { get } from "./api";
+import { called } from "./next";
 import { Pay, useStudio } from "./parts";
 
 interface Voice {
@@ -39,29 +40,28 @@ export function Voices() {
   if (error) return <p className="warn">{error}</p>;
   if (!found || found.parts.length === 0) return null;
   return (
-    <>
-      <div className="bar">
+    <details className="part" id="voices" open={episode.voiceless.length > 0}>
+      <summary>
         <h2>Voices</h2>
-        <p>
+        <span>
           {episode.voiceless.length > 0
             ? `Choose one for ${episode.voiceless.map(called).join(", ")}`
-            : "Everyone who speaks has one"}
-        </p>
-      </div>
+            : "✓ Everyone who speaks has one"}
+        </span>
+      </summary>
       <ol className="list">
         {found.parts.map((part) => (
-          <PartRow key={part.name} part={part} voices={found.voices} />
+          <PartRow key={part.name} part={part} voices={found.voices} first={part.name === episode.voiceless[0]} />
         ))}
       </ol>
-    </>
+    </details>
   );
 }
 
-const called = (name: string) => (name === "voiceover" ? "the voiceover" : name);
-
-function PartRow({ part, voices }: { part: Part; voices: Voice[] }) {
+function PartRow({ part, voices, first }: { part: Part; voices: Voice[]; first: boolean }) {
   const { episode } = useStudio();
-  const [open, setOpen] = useState(false);
+  const [turned, setTurned] = useState<boolean | null>(null);
+  const open = turned ?? first; // the first without a voice opens by itself
   const [only, setOnly] = useState("");
   const name = (id: string) => voices.find((v) => v.id === id)?.name ?? id;
   const offered = voices.filter((v) => part.voices.includes(v.id) && (!only || v.gender === only));
@@ -79,7 +79,7 @@ function PartRow({ part, voices }: { part: Part; voices: Voice[] }) {
         {part.voice &&
           (sound ? <audio className="short" src={sound} controls preload="metadata" /> : <Hear part={part} voice={part.voice} />)}
         {voices.length > 0 && (
-          <button type="button" className="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button type="button" className="button" aria-expanded={open} onClick={() => setTurned(!open)}>
             {open ? "Hide the voices" : part.voice ? "Change the voice" : "Choose a voice"}
           </button>
         )}
@@ -114,7 +114,7 @@ function PartRow({ part, voices }: { part: Part; voices: Voice[] }) {
 }
 
 function VoiceRow({ part, voice }: { part: Part; voice: Voice }) {
-  const { act, busy } = useStudio();
+  const { act, doing } = useStudio();
   const sound = part.heard[voice.id];
   const used = part.voice === voice.id;
   return (
@@ -129,7 +129,7 @@ function VoiceRow({ part, voice }: { part: Part; voice: Voice }) {
         <button
           type="button"
           className="button small"
-          disabled={busy}
+          disabled={doing === "shoot" || doing === "voiceover"}
           onClick={() => void act("pick-voice", { name: part.name, voice: voice.id })}
         >
           Use this

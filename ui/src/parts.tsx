@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
-import { dollars, type Episode, type Gate } from "./api";
+import { dollars, type Episode, type Gate, type StepKey } from "./api";
 
 /** What every step needs: the episode, whether something is running, and how to do things. */
 export interface Studio {
@@ -10,6 +10,10 @@ export interface Studio {
   /** Post to this episode and show the result. True if it worked. */
   act: (action: string, body?: unknown) => Promise<boolean>;
   upload: (name: string, file: File) => Promise<boolean>;
+  /** Read the episode again, after something changed it another way. */
+  refresh: () => Promise<void>;
+  /** What is being made for this episode, if anything. */
+  doing: string | null;
 }
 
 export const StudioContext = createContext<Studio | null>(null);
@@ -62,6 +66,48 @@ export function Pay(props: {
   );
 }
 
+/** The end of a step: its one main button, and why it cannot be pressed yet. */
+export function End({ say, children }: { say: ReactNode; children: ReactNode }) {
+  return (
+    <div className="end" id="end">
+      <p>{say}</p>
+      {children}
+    </div>
+  );
+}
+
+/** On to the next step, once this one is done. */
+export function GoOn({ to, ready }: { to: StepKey; ready: boolean }) {
+  const { episode } = useStudio();
+  const label = episode.steps.find((s) => s.key === to)?.label;
+  return (
+    <button
+      type="button"
+      className="button main"
+      disabled={!ready}
+      onClick={() => (location.hash = `#/${episode.name}/${to}`)}
+    >
+      Go on to {label}
+    </button>
+  );
+}
+
+/** One thing at a time: what is left to choose, with the first of it open. */
+export function Turns(props: { ids: string[]; open: string; names?: (id: string) => string; onOpen: (id: string) => void }) {
+  if (props.ids.length < 2) return null;
+  return (
+    <ol className="turns" aria-label="Still to choose">
+      {props.ids.map((id) => (
+        <li key={id}>
+          <button type="button" className="button small" aria-pressed={id === props.open} onClick={() => props.onOpen(id)}>
+            {props.names?.(id) ?? id}
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /** One of the approvals that allow spending. */
 export function BudgetGate(props: { which: "refs" | "plan"; covers: string; children: ReactNode }) {
   const { episode, busy, act } = useStudio();
@@ -84,7 +130,7 @@ export function BudgetGate(props: { which: "refs" | "plan"; covers: string; chil
   if (approved && !changing) {
     const part = gate.limit ? Math.min(1, gate.spent / gate.limit) : 0;
     return (
-      <section className="gate approved">
+      <section className="gate approved" id="budget">
         <div className="meter" aria-hidden="true">
           <span style={{ width: `${part * 100}%` }} />
         </div>
@@ -98,7 +144,7 @@ export function BudgetGate(props: { which: "refs" | "plan"; covers: string; chil
     );
   }
   return (
-    <section className="gate">
+    <section className="gate" id="budget">
       <h2>{approved ? "Change the limit" : "Your approval is needed"}</h2>
       {gate.state === "withdrawn" && (
         <p className="warn">
@@ -146,6 +192,9 @@ export function Viewer(props: {
   takes: { number: number; url: string }[];
   open: number;
   chosen: number | null;
+  held: boolean;
+  /** A picture to compare each with. */
+  beside: { url: string; label: string } | null;
   onMove: (index: number) => void;
   onUse: (number: number) => void;
   onClose: () => void;
@@ -168,12 +217,16 @@ export function Viewer(props: {
       }}
       aria-label={`${props.title}, take ${take.number}`}
     >
-      <img src={take.url} alt={`${props.title}, take ${take.number}`} />
+      <div className={props.beside ? "pair" : undefined}>
+        {props.beside && <img src={props.beside.url} alt={`${props.beside.label}, as chosen`} />}
+        <img src={take.url} alt={`${props.title}, take ${take.number}`} />
+      </div>
       <footer>
         <button type="button" className="button" onClick={() => step(-1)}>
           Previous
         </button>
         <span>
+          {props.beside && "Left: the one you chose. Right: "}
           {props.title}, take {take.number}
         </span>
         <button type="button" className="button" onClick={() => step(1)}>
@@ -182,7 +235,7 @@ export function Viewer(props: {
         <button
           type="button"
           className="button main"
-          disabled={take.number === props.chosen}
+          disabled={props.held || take.number === props.chosen}
           onClick={() => {
             props.onUse(take.number);
             dialog.current?.close();
