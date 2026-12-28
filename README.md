@@ -19,7 +19,8 @@ series/<series>/
   concept.md  bible.md  assets.md     the show: premise, characters, reference prompts
   refs.json                           which pictures each character, place and prop uses
   production.md  marketing.md         how it is made, how it is released
-  refs/  audio/                       chosen reference pictures, music
+  refs/  audio/                       chosen reference pictures and their takes, music
+  picks.json                          which take of each picture was chosen
   season-01/e01/
     script.md                         script, shots, voiceover, overlays, verse card
     approvals.json  spend.jsonl       what Troy approved, and every paid request
@@ -37,7 +38,7 @@ A new season is a `season-02/` folder. A new series is a new folder under `serie
 
 ## Status
 
-The studio can read a script, check it, price it and hold an approved budget. It cannot render yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
+The studio can read a script, check it, price it, hold an approved budget and make the cast pictures. It cannot render shots yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
 
 ```bash
 uv sync
@@ -50,3 +51,14 @@ uv run pytest                          # offline, and needs only the sample
 Prices come from media-services, which has to be running for them. Set `MSTUDIO_MEDIA_URL` if it is not at `http://127.0.0.1:8410`.
 
 Only Troy approves spending: `mstudio approve sample/s01e01 plan --budget 30` for an episode, or `mstudio approve sample refs --budget 6` for a series' cast pictures. The limit is a total, so it includes what is already spent. Changing the script, `assets.md` or `refs.json` withdraws the approval. A request whose real cost is not known counts at its estimate.
+
+## Making the cast
+
+```bash
+uv run mstudio refs make sample --episode 1       # four takes of each picture still needed. Paid
+uv run mstudio refs sheet sample                  # writes a page showing every take
+uv run mstudio refs pick sample MARA-front 3      # choose one
+uv run mstudio refs make sample --again MARA-front  # four more, keeping the old ones. Paid
+```
+
+It goes in rounds, because a picture made from another waits until that one is chosen: make, look, pick, make again. Running `make` again never pays for what is already here. In a fresh checkout it fetches the chosen pictures back from media-services for free.

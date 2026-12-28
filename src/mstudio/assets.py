@@ -2,6 +2,7 @@
 
 import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from mstudio.problem import ParseError, Problem
@@ -9,6 +10,8 @@ from mstudio.problem import ParseError, Problem
 CHARACTER = re.compile(r"^### ([A-Z][A-Z0-9-]*)\b")
 PLATE = re.compile(r"^\*\*([A-Z][A-Z0-9-]*)\*\*$")
 PICTURE = re.compile(r"^\*\*([A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)*)\*\*(?:\s+\((.+)\))?$")
+
+SAME = re.compile(r"\bsame\b", re.IGNORECASE)  # "Same woman, three-quarter view"
 
 MAX_PICTURES = 3  # of one character. More blurs the likeness.
 
@@ -19,6 +22,7 @@ class Picture:
     note: str | None
     prompt: str
     line: int
+    character: str | None = None
 
 
 @dataclass(frozen=True)
@@ -36,7 +40,10 @@ class PictureRange:
     pictures: tuple[str, ...]
 
 
-Refs = dict[str, tuple[PictureRange, ...]]
+@dataclass(frozen=True)
+class Refs:
+    tags: dict[str, tuple[PictureRange, ...]]
+    sources: dict[str, str]  # a picture made from another: MARA-34 from MARA-front
 
 
 def parse_assets(text: str) -> Assets:
@@ -49,15 +56,15 @@ def parse_assets(text: str) -> Assets:
     tags: set[str] = set()
     pictures: dict[str, Picture] = {}
     problems: list[Problem] = []
-    style = flashback = None
-    character = in_style = False
+    style = flashback = character = None
+    in_style = False
 
     for i, line in enumerate(lines):
         if line.startswith("## "):
-            character = False
+            character = None
             in_style = line.startswith("## [STYLE]")
         elif match := CHARACTER.match(line):
-            character = True
+            character = match[1]
             tags.add(match[1])
         elif match := PICTURE.match(line):
             name = match[1]
@@ -68,7 +75,7 @@ def parse_assets(text: str) -> Assets:
                 problems.append(Problem(i + 1, f"{name} has no > prompt beneath it"))
             if name in pictures:
                 problems.append(Problem(i + 1, f"{name} is defined twice"))
-            pictures[name] = Picture(name, match[2], prompt, i + 1)
+            pictures[name] = Picture(name, match[2], prompt, i + 1, character)
         elif in_style and line and not line.startswith(">"):
             block = _quote(lines, i + 1)
             if block and "flashback" in line.lower():
@@ -84,7 +91,7 @@ def parse_assets(text: str) -> Assets:
 
 
 def parse_refs(text: str) -> Refs:
-    """Which pictures each tag attaches, by inclusive episode range."""
+    """Which pictures each tag attaches, by inclusive episode range, and what each is made from."""
     try:
         data = json.loads(text)
     except json.JSONDecodeError as e:
@@ -92,11 +99,16 @@ def parse_refs(text: str) -> Refs:
     if not isinstance(data, dict):
         raise ParseError([Problem(1, "is not an object of tags")])
 
-    refs: Refs = {}
     problems = []
+    sources = data.pop("from", {})
+    if not isinstance(sources, dict) or not all(isinstance(s, str) for s in sources.values()):
+        problems.append(
+            Problem(line_of(text, "from"), 'from is not {"MARA-34": "MARA-front"}, by picture')
+        )
+    tags: dict[str, tuple[PictureRange, ...]] = {}
     for tag, entries in data.items():
         try:
-            refs[tag] = tuple(_range(entry) for entry in entries)
+            tags[tag] = tuple(_range(entry) for entry in entries)
         except (KeyError, TypeError, ValueError):
             problems.append(
                 Problem(
@@ -106,21 +118,39 @@ def parse_refs(text: str) -> Refs:
             )
     if problems:
         raise ParseError(problems)
-    return refs
+    return Refs(tags, sources)
 
 
 def check_refs(refs: Refs, assets: Assets, text: str) -> list[Problem]:
     """Every picture exists, no character has too many, and no episode has two answers."""
     problems = []
-    for tag, ranges in refs.items():
+    for name, source in refs.sources.items():
+        line = line_of(text, name, after="from")
+        for picture in (name, source):
+            if picture not in assets.pictures:
+                problems.append(Problem(line, f"picture {picture} is not defined in assets.md"))
+        if name in _sources(refs, name):
+            problems.append(Problem(line, f"{name} is made from itself"))
+    for tag, ranges in refs.tags.items():
         line = line_of(text, tag)
         if tag not in assets.tags:
             problems.append(Problem(line, f"{tag} is not defined in assets.md"))
         for r in ranges:
             for name in r.pictures:
-                if name not in assets.pictures:
+                picture = assets.pictures.get(name)
+                if picture is None:
                     problems.append(
                         Problem(line_of(text, name), f"picture {name} is not defined in assets.md")
+                    )
+                elif (
+                    picture.character and SAME.search(picture.prompt) and not refs.sources.get(name)
+                ):
+                    problems.append(
+                        Problem(
+                            line_of(text, name),
+                            f'{name} is the "same" person as another picture, and from does not'
+                            " say which",
+                        )
                     )
             if len(r.pictures) > MAX_PICTURES:
                 problems.append(
@@ -130,21 +160,38 @@ def check_refs(refs: Refs, assets: Assets, text: str) -> list[Problem]:
         for a, b in zip(ordered, ordered[1:], strict=False):
             if b.first <= a.last:
                 problems.append(Problem(line, f"{tag} has two entries for episode {b.first}"))
-    return problems
+    return list(dict.fromkeys(problems))
 
 
 def pictures_for(refs: Refs, tag: str, episode: int) -> tuple[str, ...]:
     """The pictures a tag attaches in an episode, or none if refs.json does not say."""
-    for r in refs.get(tag, ()):
+    for r in refs.tags.get(tag, ()):
         if r.first <= episode <= r.last:
             return r.pictures
     return ()
 
 
-def line_of(text: str, name: str) -> int:
+def with_sources(refs: Refs, names: Iterable[str]) -> tuple[str, ...]:
+    """These pictures and everything they are made from, each after its source."""
+    ordered: dict[str, None] = {}
+    for name in names:
+        ordered.update(dict.fromkeys([*reversed(_sources(refs, name)), name]))
+    return tuple(ordered)
+
+
+def line_of(text: str, name: str, after: str | None = None) -> int:
     """The first line of refs.json that holds a name, since JSON does not keep lines."""
-    before, found, _ = text.partition(json.dumps(name, ensure_ascii=False))
-    return before.count("\n") + 1 if found else 1
+    start = max(0, text.find(json.dumps(after))) if after else 0
+    at = text.find(json.dumps(name, ensure_ascii=False), start)
+    return text.count("\n", 0, at) + 1 if at >= 0 else 1
+
+
+def _sources(refs: Refs, name: str) -> list[str]:
+    """What a picture is made from, nearest first. Stops if it comes round again."""
+    chain: list[str] = []
+    while (name := refs.sources.get(name)) and name not in chain:
+        chain.append(name)
+    return chain
 
 
 def _range(entry: dict) -> PictureRange:

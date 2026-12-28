@@ -15,10 +15,10 @@ from mstudio.approvals import (
 )
 from mstudio.media import VIDEO_RESOLUTION, Media, MediaOff, Prices, estimate_plan
 from mstudio.problem import StudioError
-from mstudio.series import SERIES_DIR, Plan, check_series, plan_episode, series_pictures
+from mstudio.refs import TAKES, Gallery, make, needed, pick
+from mstudio.series import SERIES_DIR, Plan, check_series, plan_episode, read_cast
+from mstudio.sheet import write_refs_sheet
 from mstudio.spend import Budget, dollars
-
-PICTURE_TAKES = 4
 
 
 def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | None = None) -> int:
@@ -34,6 +34,7 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
     approve.add_argument("--budget", type=float, required=True, help="the limit in dollars")
     status = commands.add_parser("status", help="show approvals, what is spent and what is left")
     status.add_argument("name", help="such as sample/s01e01, or sample for its cast pictures")
+    _refs_commands(commands.add_parser("refs", help="make and choose a series' cast pictures"))
     args = parser.parse_args(argv)
 
     media = media or Media()
@@ -49,13 +50,53 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
                 print(f"\nNo prices: {e}", file=sys.stderr)
         elif args.command == "approve":
             return run_approve(args.name, args.gate, args.budget, root, media)
+        elif args.command == "refs":
+            run_refs(args, root, media)
+        elif "/" in args.name:
+            print(show_status(plan_scope(args.name, root)))
         else:
-            scope = plan_scope(args.name, root) if "/" in args.name else refs_scope(args.name, root)
-            print(show_status(scope))
+            print(show_status(refs_scope(args.name, root)))
+            print(show_cast(args.name, root))
     except StudioError as e:
         print(e, file=sys.stderr)
         return 1
     return 0
+
+
+def _refs_commands(refs: argparse.ArgumentParser) -> None:
+    commands = refs.add_subparsers(dest="refs_command", required=True)
+    make_ = commands.add_parser("make", help=f"pay for {TAKES} takes of each picture still needed")
+    make_.add_argument("series", help="such as sample")
+    which = make_.add_mutually_exclusive_group(required=True)
+    which.add_argument("--episode", type=int, help="make what this episode needs, such as 1")
+    which.add_argument("--again", action="append", metavar="PICTURE", help="more takes of this one")
+    sheet = commands.add_parser("sheet", help="write a page showing every take")
+    sheet.add_argument("series")
+    pick_ = commands.add_parser("pick", help="choose a take")
+    pick_.add_argument("series")
+    pick_.add_argument("picture", help="such as MARA-front")
+    pick_.add_argument("take", type=int, help="its number on the sheet")
+
+
+def run_refs(args: argparse.Namespace, root: Path, media: Media) -> None:
+    if args.refs_command == "make":
+        again = tuple(dict.fromkeys(args.again or ()))
+        make(args.series, media, print, episode=args.episode, again=again, root=root)
+    elif args.refs_command == "sheet":
+        print(write_refs_sheet(args.series, root))
+    else:
+        pick(args.series, args.picture, args.take, print, root)
+
+
+def show_cast(series: str, root: Path) -> str:
+    """How many of the pictures each episode needs are chosen."""
+    cast, gallery = read_cast(series, root), Gallery(root / series)
+    out = ["", "Pictures chosen"]
+    for folder in check_series(series, root):
+        names = needed(series, int(folder.name[1:]), cast, root)
+        chosen = sum(1 for name in names if gallery.chosen(name))
+        out.append(f"  Episode {int(folder.name[1:]):<3} {chosen} of {len(names)}")
+    return "\n".join(out)
 
 
 def run_approve(name: str, gate: str, limit: float, root: Path, media: Media) -> int:
@@ -71,10 +112,11 @@ def run_approve(name: str, gate: str, limit: float, root: Path, media: Media) ->
         estimate = estimate_plan(plan, media.prices()).total
         print(show_plan(plan, media.prices()))
     else:
-        pictures = series_pictures(name, root)
-        estimate = len(pictures) * media.prices().images(PICTURE_TAKES)
-        print(f"{name}  {len(pictures)} cast pictures, {PICTURE_TAKES} takes of each")
-        print(f"About {dollars(estimate)}, and a little more for pictures built from another.")
+        cast, prices = read_cast(name, root), media.prices()
+        pictures = cast.pictures
+        estimate = sum(prices.images(TAKES, p in cast.refs.sources) for p in pictures)
+        print(f"{name}  {len(pictures)} cast pictures, {TAKES} takes of each")
+        print(f"About {dollars(estimate)} for the whole cast. One episode needs only some of it.")
 
     spent = Budget(scope).spent()
     print(f"\nLimit {dollars(limit)}, of which {dollars(spent)} is already spent.")

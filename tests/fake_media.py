@@ -9,6 +9,9 @@ import httpx
 
 from mstudio.media import Media
 
+PNG = b"\x89PNG\r\n\x1a\n"
+JPEG = b"\xff\xd8\xff\xe0"
+
 PAID = (
     "/api/imagine/generate",
     "/api/imagine/video/generate",
@@ -23,6 +26,8 @@ class FakeMedia:
         self.paid: list[tuple[str, dict]] = []  # path and body of each request that costs money
         self.clips: dict[str, dict] = {}  # request_id to its status answer. Tests change these
         self.fail: Exception | httpx.Response | None = None  # what the next paid request meets
+        self.picture = PNG  # what every finished picture's file holds
+        self.gone: set[str] = set()  # urls whose files have been deleted
         self.during = None  # called while a paid request is being answered
 
     def media(self) -> Media:
@@ -49,6 +54,10 @@ class FakeMedia:
             return httpx.Response(200, json=self._made(path, body))
         if path.startswith("/api/imagine/video/status/"):
             return httpx.Response(200, json=self.clips[path.rsplit("/", 1)[1]])
+        if path.startswith("/media/"):
+            if path in self.gone:
+                return httpx.Response(404, json={"detail": "Not Found"})
+            return httpx.Response(200, content=self.picture + path.encode())
         return httpx.Response(200, json=self._free(path))
 
     def _made(self, path: str, body: dict) -> dict:

@@ -24,7 +24,7 @@ def test_approving_a_plan_shows_it_and_records_the_limit(root, capsys, fake, ter
 def test_the_cast_has_its_own_approval(root, capsys, fake, terminal):
     terminal("sample")
     assert main(REFS, root, fake.media()) == 0
-    assert "10 cast pictures, 4 takes of each\nAbout $3.20" in capsys.readouterr().out
+    assert "10 cast pictures, 4 takes of each\nAbout $3.40" in capsys.readouterr().out
     assert require_approval(refs_scope("sample", root)).limit_usd == 6
     assert read_approval(plan_scope("sample/s01e01", root)) is None
 

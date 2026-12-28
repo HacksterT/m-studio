@@ -1,7 +1,7 @@
 ---
 type: user-story
 feature: F01
-status: draft
+status: active
 created: 2026-12-28
 priority: high
 ---
@@ -40,21 +40,21 @@ Several prompts begin "Same woman". Those only work with the chosen front pictur
 
 ## Acceptance Criteria
 
-- [ ] `mstudio refs make sample --episode 1` makes four takes of each picture Episode 1 needs and has no chosen file for, inside the series' approved limit
-- [ ] A picture that depends on another waits for that one to be chosen, and the command says which choices are holding it up
-- [ ] Dependent pictures are sent with the chosen front picture, and the prompt cites it
-- [ ] `mstudio refs sheet sample` writes one local HTML page with every take, numbered, beside its prompt
-- [ ] `mstudio refs pick sample MARA-front 3` records the choice in `picks.json` and copies the file into place
-- [ ] Running `make` again makes only what is missing. `--again MARA-front` makes four more and keeps the old ones
-- [ ] The picture's extension follows its real contents, not its name
-- [ ] `mstudio status sample` says how many pictures are chosen for an episode
+- [x] `mstudio refs make sample --episode 1` makes four takes of each picture Episode 1 needs and has no chosen file for, inside the series' approved limit
+- [x] A picture that depends on another waits for that one to be chosen, and the command says which choices are holding it up
+- [x] Dependent pictures are sent with the chosen front picture, and the prompt cites it
+- [x] `mstudio refs sheet sample` writes one local HTML page with every take, numbered, beside its prompt
+- [x] `mstudio refs pick sample MARA-front 3` records the choice in `picks.json` and copies the file into place
+- [x] Running `make` again makes only what is missing. `--again MARA-front` makes four more and keeps the old ones
+- [x] The picture's extension follows its real contents, not its name
+- [x] `mstudio status sample` says how many pictures are chosen for an episode
 
 ## Test Plan
 
 ### Automated
 
-- [ ] The full order for Episode 1 against the fake service: fronts, picks, then dependents
-- [ ] Resuming after a stop, limits respected, extensions. Command: `uv run pytest`
+- [x] The full order for Episode 1 against the fake service: fronts, picks, then dependents
+- [x] Resuming after a stop, limits respected, extensions. Command: `uv run pytest`
 
 ### Manual (Troy's Mac)
 
@@ -63,21 +63,21 @@ Several prompts begin "Same woman". Those only work with the chosen front pictur
 ## Tasks
 
 ### Build
-- [ ] Work out dependencies: `-34`, `-full` and wardrobe pictures build from `-front` of the same character, and `YOUNG-MARA-front` builds from `MARA-front`
-- [ ] Write `refs make`, uploading each reference once per run
-- [ ] Save takes with their run id, prompt and cost
-- [ ] Write the sheet as a static page with no scripts or outside links
-- [ ] Write `refs pick`
+- [x] Work out dependencies: `-34`, `-full` and wardrobe pictures build from `-front` of the same character, and `YOUNG-MARA-front` builds from `MARA-front`
+- [x] Write `refs make`, uploading each reference once per run
+- [x] Save takes with their run id, prompt and cost
+- [x] Write the sheet as a static page with no scripts or outside links
+- [x] Write `refs pick`
 
 ### Branch and pull request
-- [ ] Branch `cursor/f01-s03-cast-pictures` from `main`, commit there, and open one pull request titled `F01-S03: Make and choose the cast pictures` with the checklist below
+- [x] Branch `cursor/f01-s03-cast-pictures` from `main`, commit there, and open one pull request titled `F01-S03: Make and choose the cast pictures` with the checklist below
 
 ## PR checklist
 
-- [ ] Each acceptance criterion mapped to the test that proves it
-- [ ] How to verify: `uv sync && uv run pytest && uv run ruff check src tests`
-- [ ] Screenshot of the sheet with placeholder pictures
-- [ ] Mac-only follow-up: None
+- [x] Each acceptance criterion mapped to the test that proves it
+- [x] How to verify: `uv sync && uv run pytest && uv run ruff check src tests`
+- [x] Screenshot of the sheet with placeholder pictures
+- [x] Mac-only follow-up: None
 
 ## Files likely touched
 
