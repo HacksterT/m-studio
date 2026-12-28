@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { count, dollars, type Picture, type Shot } from "./api";
+import { count, dollars, type Person, type Picture, type Shot } from "./api";
 import { Editor, type EditorHandle } from "./edit";
 import { BudgetGate, Pay, useStudio, Viewer } from "./parts";
 import { Voices } from "./voices";
@@ -34,6 +34,7 @@ export function Cast() {
           at {episode.takes_each} takes each.
         </p>
       </BudgetGate>
+      <People />
       <Voices />
       <div className="bar">
         <h2>Pictures</h2>
@@ -55,6 +56,43 @@ export function Cast() {
         ))}
       </ol>
     </>
+  );
+}
+
+/** Who everyone is, in the bible's own words, to judge voices and faces against. */
+function People() {
+  const { people } = useStudio().episode;
+  const others = people.filter((p) => !p.here);
+  if (people.length === 0) return null;
+  return (
+    <>
+      <h2>Characters</h2>
+      <Described people={people.filter((p) => p.here)} />
+      {others.length > 0 && (
+        <details>
+          <summary>Others in the series: {others.map((p) => p.name).join("; ")}</summary>
+          <Described people={others} />
+        </details>
+      )}
+    </>
+  );
+}
+
+function Described({ people }: { people: Person[] }) {
+  return (
+    <ul className="people">
+      {people.map((person) => (
+        <li key={person.name} className="item">
+          <h3>{person.name}</h3>
+          {person.about.map((a) => (
+            <p key={a.words}>
+              {a.label && <strong>{a.label}: </strong>}
+              {a.words}
+            </p>
+          ))}
+        </li>
+      ))}
+    </ul>
   );
 }
 

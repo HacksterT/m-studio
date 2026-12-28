@@ -71,7 +71,7 @@ It follows an episode through five steps: cast, plan and budget, shots, cut, rel
 
 The button at the top says whether media-services is connected. The scripts never start or stop it. Without it the page works, apart from making new pictures, clips and voiceover. Starting or stopping leaves a studio alone while it is busy with a job.
 
-The Cast step also lets each voice be heard saying a line from the episode before it is chosen. Clips take only media-services' built-in voices, and the voiceover can use a custom one.
+The Cast step opens with the characters as `bible.md` describes them, read from its `## Characters` section, where each `###` heading begins with the name. It also lets each voice be heard saying a line from the episode before it is chosen. Clips take only media-services' built-in voices, and the voiceover can use a custom one.
 
 The Cut step has an editor for everything in `timeline.json`: trims, order, words placed by dragging, voiceover, music and cards. It saves as you go, and lists what would stop the cut. The words are drawn by FFmpeg, so they look as they will in the finished file.
 
