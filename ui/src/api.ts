@@ -19,6 +19,8 @@ export interface Person {
 
 export interface Picture {
   name: string;
+  /** Its name for reading: "Joel, 40: front portrait". */
+  label: string;
   state: "ready" | "waiting" | "choose" | "chosen";
   source: string | null;
   words: string;

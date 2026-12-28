@@ -162,6 +162,7 @@ def _cast(series: str, episode: int, cast: Cast, prices: Prices | None, root: Pa
         found.append(
             {
                 "name": name,
+                "label": label_of(name, cast.assets.pictures[name].character),
                 "state": state,
                 "source": source,
                 "words": cast.assets.pictures[name].prompt,
@@ -173,6 +174,20 @@ def _cast(series: str, episode: int, cast: Cast, prices: Prices | None, root: Pa
             }
         )
     return found
+
+
+VIEWS = {"front": "front portrait", "34": "three-quarter view", "full": "full length"}
+
+
+def label_of(name: str, character: str | None) -> str:
+    """A picture's name for reading: JOEL-40-front is "Joel, 40: front portrait"."""
+    if not character or not name.startswith(f"{character}-"):
+        return name.replace("-", " ").capitalize()
+    who = [w if w.isdigit() else w.capitalize() for w in character.split("-")]
+    age = f", {who.pop()}" if who[-1].isdigit() and len(who) > 1 else ""
+    view, *rest = name.removeprefix(f"{character}-").split("-")
+    more = f" ({' '.join(rest)})" if rest else ""
+    return f"{' '.join(who)}{age}: {VIEWS.get(view, view)}{more}"
 
 
 def _shots(name: str, voices: dict[str, str], prices: Prices | None, root: Path) -> list[dict]:
@@ -211,8 +226,8 @@ def _shots(name: str, voices: dict[str, str], prices: Prices | None, root: Path)
                 "problems": list(shot.problems),
                 "remarks": [*work[shot.id].remarks, *remarks],
                 "planned": shot.plan.takes,
-                "to_render": len(work[shot.id].new) + len(work[shot.id].resume),
-                "to_pay": len(work[shot.id].new),
+                "to_render": 0 if chosen else len(work[shot.id].new) + len(work[shot.id].resume),
+                "to_pay": 0 if chosen else len(work[shot.id].new),
                 "price": run.price(shot, prices) if prices else 0,
                 "takes": takes,
                 "chosen": chosen,
@@ -266,7 +281,12 @@ def _cut(
         "old": made
         and any(
             p.is_file() and p.stat().st_mtime > video.stat().st_mtime
-            for p in (timeline, folder / "captions.json", folder / "picks.json")
+            for p in (
+                *(timeline, folder / "captions.json", folder / "picks.json"),
+                *(audio.parent / "lettering.json", audio.parent / "logo.png"),
+                *(find_sound(folder, file) or folder for file, _, _ in voice_files(plan)),
+                *(find_sound(audio, n) or audio for n in ("theme", "sting")),
+            )
         ),
         "released": str(released) if sent and _print(released) == _print(video) else None,
     }

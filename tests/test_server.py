@@ -140,6 +140,52 @@ def test_from_the_cast_to_every_take_chosen(web, fake, root):
     assert show(web)["cut"]["voiceover"][0]["url"].startswith("/files/sample/season-01/e01/vo/")
 
 
+def test_a_choice_made_while_pictures_are_made_adds_nothing_to_the_price(web, fake, root):
+    approve(web, "refs", 20)
+    do(web, "pictures", again=["JOEL-40-front"])
+    count = len(fake.paid)
+    ready = [p["name"] for p in show(web)["cast"] if p["state"] == "ready"]
+
+    def choose() -> None:  # it unlocks JOEL-40-full, which was not in what was agreed to
+        fake.during = None
+        body = {"name": "JOEL-40-front", "take": 1}
+        assert web.post(f"{ONE}/pick-picture", json=body).status_code == 200
+
+    fake.during = choose
+    assert do(web, "pictures")["error"] is None
+    assert len(fake.paid) - count == len(ready)
+    states = {p["name"]: p["state"] for p in show(web)["cast"]}
+    assert states["JOEL-40-full"] == "ready"
+
+
+def test_a_shot_that_is_chosen_is_not_rendered_again(web, fake, root):
+    whole_cast(web)
+    approve(web, "plan", 20)
+    voices = root / "sample/voices.json"
+    voices.write_text(json.dumps({"MARA": "iris", "JOEL-40": "rex", "voiceover": "leo"}))
+    do(web, "shoot", again=["E01-S01"])
+    do(web, "pick-take", name="E01-S01", take=1)
+    first, *rest = show(web)["shots"]
+    assert (first["to_render"], first["to_pay"]) == (0, 0)
+    before = len(fake.paid)
+    assert do(web, "shoot")["error"] is None
+    assert len(fake.paid) - before == sum(s["to_pay"] for s in rest)
+    assert len(show(web)["shots"][0]["takes"]) == 1
+    for shot in rest:
+        do(web, "pick-take", name=shot["id"], take=1)
+    answer = web.post(f"{ONE}/shoot", json={})
+    assert "nothing to render" in answer.json()["detail"]
+
+
+def test_a_picture_has_a_name_for_reading(web):
+    names = {p["name"]: p["label"] for p in show(web)["cast"]}
+    assert names["MARA-34"] == "Mara: three-quarter view"
+    assert names["MARA-full-coat"] == "Mara: full length (coat)"
+    assert names["YOUNG-MARA-front"] == "Young Mara: front portrait"
+    assert names["JOEL-40-front"] == "Joel, 40: front portrait"
+    assert names["PORCH"] == "Porch"
+
+
 def test_an_approval_is_only_for_what_was_on_screen(web, root):
     files = show(web)["gates"]["refs"]["files"]
     assets = root / "sample/assets.md"

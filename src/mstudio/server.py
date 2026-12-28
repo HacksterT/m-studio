@@ -220,7 +220,12 @@ def create_app(
     @app.post("/api/episode/{series}/{episode}/shoot")
     def shoot_(series: str, episode: str, body: Again) -> Job:
         name, again = f"{series}/{episode}", tuple(dict.fromkeys(body.again))
-        run = prepare(name, again=again, root=root)
+        # A shot with a take chosen is finished, whatever number was planned.
+        shots = show_episode(name, media(), root)["shots"]
+        only = () if again else tuple(s["id"] for s in shots if s["chosen"] is None)
+        if not again and not only:
+            raise StudioError("every shot has a take chosen, so there is nothing to render")
+        run = prepare(name, only=only, again=again, root=root)
         title = f"Rendering {', '.join(again)}" if again else "Rendering the shots"
         return desk.start("shoot", name, title, lambda say: shoot(run, media(), say))
 

@@ -34,7 +34,7 @@ export interface EditorHandle {
 const FRAME = 1 / 24;
 
 /** The timeline being edited. Changes save themselves, one at a time and in order. */
-function useDraft(name: string, cutting: boolean) {
+function useDraft(name: string, cutting: boolean, onSaved: () => void) {
   const [opened, setOpened] = useState<Opened | null>(null);
   const [draft, setDraft] = useState<Timeline | null>(null);
   const [past, setPast] = useState<Timeline[]>([]);
@@ -47,6 +47,8 @@ function useDraft(name: string, cutting: boolean) {
   const going = useRef<Promise<boolean> | null>(null);
   const timer = useRef(0);
   const last = useRef({ key: "", at: 0 });
+  const told = useRef(onSaved);
+  told.current = onSaved;
   const path = `/api/episode/${name}/timeline`;
 
   const open = useCallback(async () => {
@@ -80,6 +82,7 @@ function useDraft(name: string, cutting: boolean) {
           saved.current = sending;
           setProblems(answer.problems);
           setError(null);
+          told.current();
         }
         return true;
       } catch (e) {
@@ -147,8 +150,12 @@ function useDraft(name: string, cutting: boolean) {
 }
 
 export function Editor(props: { ref: Ref<EditorHandle>; cutting: boolean; ready: boolean }) {
-  const { episode } = useStudio();
-  const { opened, draft, change, undo, open, save, saving, error, problems } = useDraft(episode.name, props.cutting);
+  const { episode, refresh } = useStudio();
+  const { opened, draft, change, undo, open, save, saving, error, problems } = useDraft(
+    episode.name,
+    props.cutting,
+    () => void refresh(), // the cut is older than this now, and the page says so
+  );
   const [chosen, setChosen] = useState<string | null>(null);
   const [from, setFrom] = useState<{ at: number } | null>(null); // a new object is a new request
   const top = useRef<HTMLElement>(null);

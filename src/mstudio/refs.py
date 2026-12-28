@@ -109,6 +109,9 @@ def make(
 
     names = needed(series, episode, cast, root)
     to_choose, waiting, unsure, gone = [], {}, [], []
+    # Only what could be made when this began. A source chosen since would unlock more than the
+    # price that was agreed to.
+    begun = {name for name in names if gallery.chosen(name) or name in gallery.picks()}
     for name in names:
         source = cast.refs.sources.get(name)
         if gallery.chosen(name):
@@ -120,7 +123,7 @@ def make(
             maker.restore(name)
         elif maker.may_exist(name):
             unsure.append(name)
-        elif source and not gallery.chosen(source):
+        elif source and not (source in begun and gallery.chosen(source)):
             waiting.setdefault(source, []).append(name)
         else:
             maker.make(name)

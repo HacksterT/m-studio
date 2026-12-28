@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Episode, get, type Job, type Link, post, put, type Series, type StepKey } from "./api";
+import { nextFor } from "./next";
 import { StudioContext } from "./parts";
 import { Cast, CutStep, PlanStep, Release, Shots } from "./steps";
 
@@ -36,19 +37,28 @@ export function App() {
   const name = route.name;
   const latest = useRef(name);
   latest.current = name;
+  const asked = useRef(0);
 
   const fail = (e: unknown) => setProblem(e instanceof Error ? e.message : String(e));
 
   const load = useCallback(async () => {
     if (!name) return;
+    const mine = ++asked.current;
     try {
       const found = await get<Episode>(`/api/episode/${name}`);
-      if (latest.current === name) setEpisode(found);
+      if (latest.current === name && mine === asked.current) setEpisode(found); // not one a later read replaced
     } catch (e) {
       if (latest.current === name) setEpisode(null);
       fail(e);
     }
   }, [name]);
+
+  // A job's end is shown after what it made, so no button comes back on for work already done.
+  const follow = useCallback(async () => {
+    const found = await get<Job | null>("/api/job");
+    if (!found?.running) await load();
+    setJob(found);
+  }, [load]);
 
   const check = useCallback(async () => {
     try {
@@ -101,9 +111,9 @@ export function App() {
   const said = job?.lines.length ?? 0;
   useEffect(() => {
     if (!busy) return;
-    const timer = setInterval(() => get<Job | null>("/api/job").then(setJob).catch(fail), 1500);
+    const timer = setInterval(() => follow().catch(fail), 1500);
     return () => clearInterval(timer);
-  }, [busy]);
+  }, [busy, follow]);
   useEffect(() => {
     void load(); // each line may be a new picture, and the end always changes something
   }, [busy, said, load]);
@@ -119,13 +129,14 @@ export function App() {
         fail(e);
         worked = false;
       }
-      setJob(await get<Job | null>("/api/job").catch(() => null));
-      await load();
+      await follow().catch(fail);
       return worked;
     };
     return {
       episode,
       busy,
+      doing: busy && job?.episode === episode.name ? job.kind : null,
+      refresh: load,
       cutting: busy && job?.kind === "cut",
       act: (action: string, body?: unknown) =>
         doing(() => post(`/api/episode/${episode.name}/${action}`, body)),
@@ -136,7 +147,7 @@ export function App() {
         );
       },
     };
-  }, [episode, busy, job?.kind, load]);
+  }, [episode, busy, job?.kind, job?.episode, load, follow]);
 
   const here = route.step && route.step in STEP ? route.step : episode?.steps.find((s) => s.now)?.key;
   const Step = here && STEP[here];
@@ -177,6 +188,7 @@ export function App() {
         </label>
         <Connection link={link} onCheck={check} />
       </header>
+      {episode && here && <Guide episode={episode} here={here} job={job} />}
 
       <main>
         {series?.filter((s) => s.problem).map((s) => (
@@ -192,7 +204,7 @@ export function App() {
             <nav aria-label="Steps">
               <ol className="steps">
                 {episode.steps.map((s, i) => (
-                  <li key={s.key} className={s.done ? "done" : s.now ? "now" : undefined}>
+                  <li key={s.key} className={s.done ? "done" : s.now ? "now" : "later"}>
                     <a href={`#/${episode.name}/${s.key}`} aria-current={s.key === here ? "step" : undefined}>
                       <span className="mark" aria-hidden="true">
                         {s.done ? "✓" : i + 1}
@@ -229,6 +241,31 @@ export function App() {
       </main>
       {job && <JobBar job={job} onClose={() => setJob(null)} />}
     </>
+  );
+}
+
+/** The one thing to do now. It stays in sight on every step. */
+function Guide({ episode, here, job }: { episode: Episode; here: StepKey; job: Job | null }) {
+  const { say, at, go } = nextFor(episode, here, job);
+  return (
+    <div className="guide">
+      <strong>Next</strong>
+      <p role="status">{say}</p>
+      {at && (
+        <button
+          type="button"
+          className="button small"
+          onClick={() => document.getElementById(at)?.scrollIntoView({ behavior: "smooth", block: at === "end" ? "center" : "start" })}
+        >
+          Show me
+        </button>
+      )}
+      {go && (
+        <a className="button small" href={`#/${episode.name}/${go}`}>
+          Go there
+        </a>
+      )}
+    </div>
   );
 }
 
