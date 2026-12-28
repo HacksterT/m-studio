@@ -17,6 +17,7 @@ Troy reviews twice. Gate 1 approves the script, the cast and a spending limit be
 ```
 series/<series>/
   concept.md  bible.md  assets.md     the show: premise, characters, reference prompts
+  refs.json                           which pictures each character, place and prop uses
   production.md  marketing.md         how it is made, how it is released
   refs/  audio/                       chosen reference pictures, music
   season-01/e01/
@@ -28,16 +29,18 @@ docs/
   roadmap.md                          what comes after the first episode
   decisions/                          why the stack and boundaries are what they are
 tasks/                                PRDs: backlog/, active, completed/
-tools/                                the script parser, until F01-S01 ports it
+src/mstudio/  tests/                  the mstudio command
 ```
 
 A new season is a `season-02/` folder. A new series is a new folder under `series/`, with its own local git repo so its scripts have history. Its media is ignored there too.
 
 ## Status
 
-No studio code yet. The plan is [F01](tasks/backlog/F01-episode-pipeline.md), which takes a script to a finished episode.
+The studio can read a script, check it and plan an episode. It cannot render yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
 
 ```bash
-node --test tools/episodes.test.mjs    # checks every script's shots and references,
-                                        # in the sample and any private series here
+uv sync
+uv run mstudio check sample            # check every script in a series
+uv run mstudio plan sample/s01e01      # an episode's shots, pictures, takes and overlays
+uv run pytest                          # offline, and needs only the sample
 ```

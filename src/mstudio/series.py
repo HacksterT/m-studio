@@ -1,0 +1,158 @@
+"""Find a series on disk, check it, and work out what an episode needs."""
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from mstudio.assets import Assets, Refs, check_refs, parse_assets, parse_refs, pictures_for
+from mstudio.problem import ParseError, Problem
+from mstudio.script import Episode, Shot, check_episode, parse_episode
+
+SERIES_DIR = Path(__file__).resolve().parents[2] / "series"
+NAME = re.compile(r"^([a-z0-9-]+)/s(\d{2})e(\d{2})$")
+
+TAKES = 2
+TAKES_WITH_DIALOGUE = 3
+
+
+class StudioError(Exception):
+    """Something is wrong, said in words to be shown as they are."""
+
+
+class CheckFailed(StudioError):
+    """Problems in a series' files, one line each: path:line: message."""
+
+    def __init__(self, found: list[str]):
+        self.found = found
+        super().__init__("\n".join(found))
+
+
+@dataclass(frozen=True)
+class ShotPlan:
+    shot: Shot
+    pictures: tuple[str, ...]
+    takes: int
+
+
+@dataclass(frozen=True)
+class Plan:
+    name: str
+    episode: Episode
+    shots: tuple[ShotPlan, ...]
+
+
+def episode_dir(name: str, root: Path = SERIES_DIR) -> Path:
+    """The folder of an episode named like sample/s01e01."""
+    match = NAME.match(name)
+    if not match:
+        raise StudioError(f"{name} is not an episode name. Use the form sample/s01e01")
+    folder = root / match[1] / f"season-{match[2]}" / f"e{match[3]}"
+    if not (folder / "script.md").is_file():
+        raise StudioError(f"there is no script at {_shown(folder / 'script.md', root)}")
+    return folder
+
+
+def check_series(series: str, root: Path = SERIES_DIR) -> dict[Path, Episode]:
+    """Every episode by its folder, or CheckFailed with everything wrong in the series."""
+    folder = root / series
+    if not re.fullmatch(r"[a-z0-9-]+", series) or not folder.is_dir():
+        raise StudioError(f"there is no series called {series}")
+    seasons = sorted(p for p in folder.glob("season-*") if p.is_dir())
+    folders = [e for season in seasons for e in sorted(season.glob("e[0-9]*")) if e.is_dir()]
+    if not folders:
+        raise StudioError(f"{series} has no episodes")
+
+    found: list[str] = []
+    for season in seasons:
+        names = [e.name for e in folders if e.parent == season]
+        if names != [f"e{i:02d}" for i in range(1, len(names) + 1)]:
+            found.append(f"{_shown(season, root)}: episodes are not e01, e02 and so on")
+    assets, refs = _read_assets(folder, root, found)
+    episodes = {e: _read_episode(e, assets, refs, root, found) for e in folders}
+    if found:
+        raise CheckFailed(found)
+    return episodes
+
+
+def plan_episode(name: str, root: Path = SERIES_DIR) -> Plan:
+    """What making an episode involves. Refuses if its script or the assets have problems."""
+    folder = episode_dir(name, root)
+    found: list[str] = []
+    assets, refs = _read_assets(folder.parent.parent, root, found)
+    episode = _read_episode(folder, assets, refs, root, found)
+    if found:
+        raise CheckFailed(found)
+    return Plan(
+        name=name,
+        episode=episode,
+        shots=tuple(
+            ShotPlan(
+                shot=shot,
+                pictures=tuple(
+                    p for tag in shot.refs for p in pictures_for(refs, tag, episode.number)
+                ),
+                takes=TAKES_WITH_DIALOGUE if shot.has_dialogue else TAKES,
+            )
+            for shot in episode.shots
+        ),
+    )
+
+
+def _read_assets(folder: Path, root: Path, found: list[str]) -> tuple[Assets | None, Refs | None]:
+    assets = _parse(folder / "assets.md", parse_assets, root, found)
+    refs = _parse(folder / "refs.json", parse_refs, root, found)
+    if assets and refs is not None:
+        path = folder / "refs.json"
+        _report(path, check_refs(refs, assets, path.read_text("utf-8")), root, found)
+    return assets, refs
+
+
+def _read_episode(
+    folder: Path, assets: Assets | None, refs: Refs | None, root: Path, found: list[str]
+) -> Episode | None:
+    path = folder / "script.md"
+    episode = _parse(path, parse_episode, root, found)
+    if not episode:
+        return None
+    problems = check_episode(episode)
+    if folder.name != f"e{episode.number:02d}":
+        problems.append(Problem(1, f"is Episode {episode.number}, in the folder {folder.name}"))
+    for shot in episode.shots:
+        for tag in shot.refs:
+            if assets and tag not in assets.tags:
+                problems.append(
+                    Problem(shot.line, f"{shot.id} uses {tag}, which assets.md does not define")
+                )
+            elif refs is not None and tag not in refs:
+                problems.append(
+                    Problem(shot.line, f"{shot.id} uses {tag}, which is missing from refs.json")
+                )
+            elif refs is not None and not pictures_for(refs, tag, episode.number):
+                problems.append(
+                    Problem(
+                        shot.line,
+                        f"{shot.id} uses {tag}, and refs.json has no pictures of it"
+                        f" for episode {episode.number}",
+                    )
+                )
+    _report(path, sorted(problems, key=lambda p: p.line), root, found)
+    return episode
+
+
+def _parse(path: Path, parse, root: Path, found: list[str]):
+    if not path.is_file():
+        found.append(f"{_shown(path, root)}: is missing")
+        return None
+    try:
+        return parse(path.read_text("utf-8"))
+    except ParseError as e:
+        _report(path, e.problems, root, found)
+        return None
+
+
+def _report(path: Path, problems: list[Problem], root: Path, found: list[str]) -> None:
+    found.extend(f"{_shown(path, root)}:{p.line}: {p.message}" for p in problems)
+
+
+def _shown(path: Path, root: Path) -> str:
+    return str(path.relative_to(root.parent))

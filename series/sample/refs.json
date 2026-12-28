@@ -1,0 +1,11 @@
+{
+  "MARA": [
+    {"episodes": [1, 1], "pictures": ["MARA-front", "MARA-34", "MARA-full-coat"]},
+    {"episodes": [2, 2], "pictures": ["MARA-front", "MARA-34", "MARA-full-dress"]}
+  ],
+  "YOUNG-MARA": [{"episodes": [1, 1], "pictures": ["YOUNG-MARA-front"]}],
+  "JOEL-40": [{"episodes": [1, 2], "pictures": ["JOEL-40-front", "JOEL-40-full"]}],
+  "KITCHEN": [{"episodes": [1, 2], "pictures": ["KITCHEN"]}],
+  "PORCH": [{"episodes": [1, 2], "pictures": ["PORCH"]}],
+  "ENVELOPE": [{"episodes": [1, 2], "pictures": ["ENVELOPE"]}]
+}

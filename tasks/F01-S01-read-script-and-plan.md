@@ -1,7 +1,7 @@
 ---
 type: user-story
 feature: F01
-status: draft
+status: active
 created: 2026-12-28
 priority: high
 ---
@@ -46,45 +46,45 @@ There is no Python in the repo yet. `tools/episodes.mjs` parses the shots alread
 
 ## Acceptance Criteria
 
-- [ ] `mstudio check sample` passes on both scripts: 12 shots, 60 seconds
-- [ ] It fails, naming the file and line, on a shot line that does not parse, a tag `assets.md` does not define, a tag missing from `refs.json`, shots out of order, or a length outside 3 to 15 seconds
-- [ ] `mstudio plan sample/s01e01` lists 6 shots and 30 seconds, with each shot's pictures and number of takes: 3 if it has dialogue, otherwise 2
-- [ ] Episode 1's Mara shots get `MARA-front`, `MARA-34` and `MARA-full-coat`; Episode 2's get `MARA-full-dress` in place of the coat
-- [ ] A shot has dialogue when its audio line says `dialogue` and not `no dialogue`. E01-S06 has none
-- [ ] Voiceover and simple overlays are read. An overlay that is not in the simple form is listed as needing a person, never dropped
-- [ ] New dependencies are pinned in `uv.lock` and audited with `uvx pip-audit`
+- [x] `mstudio check sample` passes on both scripts: 12 shots, 60 seconds
+- [x] It fails, naming the file and line, on a shot line that does not parse, a tag `assets.md` does not define, a tag missing from `refs.json`, shots out of order, or a length outside 3 to 15 seconds
+- [x] `mstudio plan sample/s01e01` lists 6 shots and 30 seconds, with each shot's pictures and number of takes: 3 if it has dialogue, otherwise 2
+- [x] Episode 1's Mara shots get `MARA-front`, `MARA-34` and `MARA-full-coat`; Episode 2's get `MARA-full-dress` in place of the coat
+- [x] A shot has dialogue when its audio line says `dialogue` and not `no dialogue`. E01-S06 has none
+- [x] Voiceover and simple overlays are read. An overlay that is not in the simple form is listed as needing a person, never dropped
+- [x] New dependencies are pinned in `uv.lock` and audited with `uvx pip-audit`
 
 ## Test Plan
 
 ### Automated
 
-- [ ] Every assertion in `tools/episodes.test.mjs`, ported
-- [ ] One test for each way `check` can fail
-- [ ] Plan output for both sample episodes, and `check` on a clone with only the sample. Command: `uv run pytest`
+- [x] Every assertion in `tools/episodes.test.mjs`, ported
+- [x] One test for each way `check` can fail
+- [x] Plan output for both sample episodes, and `check` on a clone with only the sample. Command: `uv run pytest`
 
 ### Manual (Troy's Mac)
 
-- [ ] Write the private series' `refs.json`, then run `mstudio check` on it. The expected counts are in that series' own `prd/` folder
+- [x] Write the private series' `refs.json`, then run `mstudio check` on it. The expected counts are in that series' own `prd/` folder
 
 ## Tasks
 
 ### Build
-- [ ] Create `pyproject.toml`, `src/mstudio/` and `tests/`, with exact pins
-- [ ] Write the script parser as pure functions returning dataclasses
-- [ ] Write the `assets.md` parser: tags, pictures, prompts and the `[STYLE]` and flashback blocks
-- [ ] Write `refs.json` for the sample
-- [ ] Write `check` and `plan`
-- [ ] Remove `tools/`, and update `README.md`, `CLAUDE.md` and `docs/episode-format.md` where they name it
+- [x] Create `pyproject.toml`, `src/mstudio/` and `tests/`, with exact pins
+- [x] Write the script parser as pure functions returning dataclasses
+- [x] Write the `assets.md` parser: tags, pictures, prompts and the `[STYLE]` and flashback blocks
+- [x] Write `refs.json` for the sample
+- [x] Write `check` and `plan`
+- [x] Remove `tools/`, and update `README.md`, `CLAUDE.md` and `docs/episode-format.md` where they name it
 
 ### Branch and pull request
-- [ ] Branch `cursor/f01-s01-read-script-and-plan` from `main`, commit there, and open one pull request titled `F01-S01: Read a script and plan an episode` with the checklist below
+- [x] Branch `cursor/f01-s01-read-script-and-plan` from `main`, commit there, and open one pull request titled `F01-S01: Read a script and plan an episode` with the checklist below
 
 ## PR checklist
 
-- [ ] Each acceptance criterion mapped to the test that proves it
-- [ ] How to verify: `uv sync && uv run pytest && uv run ruff check src tests`
-- [ ] Screenshots: none, no visible page
-- [ ] Mac-only follow-up: the private series' `refs.json` and check
+- [x] Each acceptance criterion mapped to the test that proves it
+- [x] How to verify: `uv sync && uv run pytest && uv run ruff check src tests`
+- [x] Screenshots: none, no visible page
+- [x] Mac-only follow-up: the private series' `refs.json` and check
 
 ## Files likely touched
 
