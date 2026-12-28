@@ -1,0 +1,23 @@
+# Real series are private: scripts, bibles, prompts, plans and media. Each one is its
+# own local git repo inside series/. Only the invented sample is public.
+/series/*
+!/series/sample/
+
+# Generated media, for the sample too.
+/series/sample/refs/*
+!/series/sample/refs/.gitkeep
+/series/sample/audio/*
+!/series/sample/audio/.gitkeep
+/series/sample/season-*/*/takes/
+/series/sample/season-*/*/vo/
+/series/sample/season-*/*/out/
+
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+logs/
+.DS_Store
