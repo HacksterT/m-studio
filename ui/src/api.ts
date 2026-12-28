@@ -48,7 +48,6 @@ export interface Cut {
   waiting: string[];
   voiceover: { shot: string; words: string; url: string | null; price: number }[];
   music: { name: string; url: string | null }[];
-  by_hand: string[];
   video: string | null;
   made_at: number | null;
   length: number | null;
@@ -118,6 +117,13 @@ export const post = <T>(path: string, body: unknown = {}) =>
 
 export const put = <T>(path: string, body: Blob) =>
   ask<T>(path, { method: "PUT", headers: { "x-mstudio": "page" }, body });
+
+export const putJson = <T>(path: string, body: unknown) =>
+  ask<T>(path, {
+    method: "PUT",
+    headers: { "content-type": "application/json", "x-mstudio": "page" },
+    body: JSON.stringify(body),
+  });
 
 /** $4.76, or "under a cent" for a line of voiceover. */
 export const dollars = (amount: number) =>

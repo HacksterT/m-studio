@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { count, dollars, type Picture, type Shot } from "./api";
+import { Editor, type EditorHandle } from "./edit";
 import { BudgetGate, Pay, useStudio, Viewer } from "./parts";
 
 const total = (items: { price: number }[]) => items.reduce((sum, item) => sum + item.price, 0);
@@ -347,8 +348,9 @@ function ShotRow({ shot }: { shot: Shot }) {
 }
 
 export function CutStep() {
-  const { episode, act, busy, upload } = useStudio();
+  const { episode, act, busy, cutting, upload } = useStudio();
   const { cut, shots } = episode;
+  const editor = useRef<EditorHandle>(null);
   const gate = episode.gates.plan;
   const unpicked = shots.filter((s) => s.chosen === null).map((s) => s.id);
   const unspoken = cut.voiceover.filter((v) => !v.url);
@@ -410,18 +412,9 @@ export function CutStep() {
           ))}
         </section>
       </div>
-      {cut.by_hand.length > 0 && (
-        <section>
-          <h2>Notes the script leaves to you</h2>
-          <p>These are not drawn until they are written into timeline.json.</p>
-          <ul>
-            {cut.by_hand.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
-        </section>
+      {(cut.timeline || shots.some((s) => s.chosen !== null)) && (
+        <Editor ref={editor} cutting={cutting} ready={needs.length === 0} />
       )}
-      {cut.problem && <p className="warn">{cut.problem}</p>}
       <div className="bar">
         <p>
           {needs.length > 0 ? `Still needs ${needs.join(", ")}` : "Everything it needs is here"}
@@ -430,23 +423,26 @@ export function CutStep() {
           type="button"
           className="button main"
           disabled={busy || needs.length > 0}
-          onClick={() => void act("cut")}
+          onClick={async () => {
+            if ((await editor.current?.save()) !== false) await act("cut");
+          }}
         >
           {cut.video ? "Make the cut again" : "Make the cut"}
         </button>
       </div>
-      <Watch />
+      <Watch onEdit={(seconds) => editor.current?.open(seconds)} />
     </>
   );
 }
 
-function Watch() {
+function Watch({ onEdit }: { onEdit?: (seconds: number) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
   const { episode } = useStudio();
   const { cut } = episode;
   if (!cut.video) return null;
   return (
     <figure className="watch">
-      <video key={cut.video} src={cut.video} controls playsInline preload="metadata" aria-label="The cut" />
+      <video ref={video} key={cut.video} src={cut.video} controls playsInline preload="metadata" aria-label="The cut" />
       <figcaption>
         <p>
           {cut.length !== null && `${cut.length.toFixed(1)} seconds, `}
@@ -454,6 +450,21 @@ function Watch() {
         </p>
         {cut.old && <p className="warn">Something changed since. Make the cut again to see it.</p>}
         {cut.waiting.length > 0 && <p className="warn">Spoken without captions: {cut.waiting.join(", ")}</p>}
+        {onEdit && !cut.old && (
+          <p>
+            Pause where something is wrong, then{" "}
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                video.current?.pause();
+                onEdit(video.current?.currentTime ?? 0);
+              }}
+            >
+              change the shot on screen
+            </button>
+          </p>
+        )}
       </figcaption>
     </figure>
   );

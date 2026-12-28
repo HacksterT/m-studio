@@ -118,6 +118,12 @@ def test_a_mark_the_font_lacks_is_refused(tmp_path):
 
 
 @needs_ffmpeg
+def test_a_mark_no_font_has_is_refused_too(tmp_path):
+    with pytest.raises(StudioError, match="Caveat could not draw all of its text. It has no 😀"):
+        check_places([note("Yes 😀")], Design(), tmp_path)
+
+
+@needs_ffmpeg
 @pytest.mark.parametrize("font", lettering.FONTS)
 def test_every_font_is_the_one_in_the_repo(tmp_path, font):
     assert check_places([note('it\'s "late": (2)', font=font)], Design(), tmp_path) == []

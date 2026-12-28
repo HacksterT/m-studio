@@ -10,11 +10,13 @@ request that changes anything needs a header that another site cannot send.
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
+from typing import Annotated, Any, Literal
 
 import uvicorn
-from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi import FastAPI, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -22,8 +24,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from mstudio.approvals import cut_scope, hashes, plan_scope, refs_scope, write_approval
 from mstudio.captions import make_captions
 from mstudio.cut import cut
+from mstudio.edit import open_edit, save_edit
 from mstudio.export import export
 from mstudio.files import write
+from mstudio.lettering import FONTS, draw_note, read_design
 from mstudio.media import Media
 from mstudio.page import list_series, show_episode
 from mstudio.problem import StudioError
@@ -103,12 +107,21 @@ class Pick(BaseModel):
     take: int
 
 
+class Edit(BaseModel):
+    was: str | None  # the version the page opened
+    timeline: Any
+
+
+Number = Annotated[float, Query(allow_inf_nan=False)]
+draw = lru_cache(maxsize=256)(draw_note)  # the page asks again for each it has shown
+
+
 def create_app(
     root: Path = SERIES_DIR, media: Callable[[], Media] = Media, ui: Path = UI
 ) -> FastAPI:
     app = FastAPI(title="m-studio", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-    desk = Desk()
+    desk, saving = Desk(), threading.Lock()
 
     @app.middleware("http")
     async def only_from_the_page(request: Request, call_next):
@@ -219,6 +232,32 @@ def create_app(
             cut(name, say, root)
 
         return desk.start("cut", name, "Making the cut", work)
+
+    @app.get("/api/episode/{series}/{episode}/timeline")
+    def timeline(series: str, episode: str) -> dict:
+        return open_edit(f"{series}/{episode}", root)
+
+    @app.put("/api/episode/{series}/{episode}/timeline")
+    def save_timeline(series: str, episode: str, body: Edit) -> dict:
+        if desk.running and desk.running.kind == "cut":
+            raise StudioError("the cut is being made. Change it again in a moment")
+        with saving:
+            return save_edit(f"{series}/{episode}", body.was, body.timeline, root)
+
+    @app.get("/api/series/{series}/note.png")
+    def note(
+        series: str,
+        text: Annotated[str, Query(max_length=500)],
+        style: Literal["note", "printed"] = "note",
+        turn: Number = 0,
+        size: Annotated[Number, Query(gt=0, le=400)] = 84,
+        font: str | None = None,
+    ) -> Response:
+        """A note as the cut will draw it, in the middle of a clear frame."""
+        if font and font not in FONTS:
+            raise StudioError(f"there is no font called {font}")
+        design = read_design(series_dir(series, root))
+        return Response(draw(text, style, turn, size, font, design), media_type="image/png")
 
     @app.post("/api/episode/{series}/{episode}/export")
     def export_(series: str, episode: str) -> dict:

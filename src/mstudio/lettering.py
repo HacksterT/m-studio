@@ -10,7 +10,8 @@ A series sets its look in lettering.json, all of it optional:
 
 import json
 import re
-from dataclasses import dataclass, fields
+import tempfile
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
 from mstudio.ffmpeg import has_filter, run
@@ -33,7 +34,7 @@ SAFE_TOP, SAFE_BOTTOM = round(HEIGHT * 0.10), round(HEIGHT * 0.80)
 SIDE = 108
 
 SERIF, SANS = FONTS["EB Garamond"], FONTS["IBM Plex Sans"]
-OFF_WHITE, INK = "#F5F0E6", "#222222"
+OFF_WHITE, INK, PAPER = "#F5F0E6", "#222222", "#F2F0E8"
 VERSE_LINE = 26  # characters to aim for in a line of a verse card
 VERSE_LINES = 3, 5  # at least, and at most
 
@@ -154,7 +155,7 @@ def escape(text: str) -> str:
 
 def write_ass(events: list[Event], design: Design) -> str:
     note = _colour(design.note_color, design.note_opacity)
-    paper, ink, light = _colour("#F2F0E8"), _colour(INK), _colour(OFF_WHITE)
+    paper, ink, light = _colour(PAPER), _colour(INK), _colour(OFF_WHITE)
     white, black, shade = _colour("#FFFFFF"), _colour("#000000"), _colour("#000000", 50)
     styles = (
         f"Style: note,{FONTS[design.note_font]},84,{note},{black},{black},1,0,0,5,{SIDE},{SIDE},0",
@@ -188,13 +189,15 @@ def drawing(events: list[Event], design: Design, work: Path, name: str = "text.a
 
 
 def check_fonts(said: str) -> None:
-    """Refuse if FFmpeg drew anything with a font that is not one of ours. It does so quietly."""
-    others = re.findall(r"fontselect: \(([^,]+),[^)]*\) -> (/\S.*?), ", said)
+    """Refuse if FFmpeg used a font that is not one of ours, or left a letter out. It does both
+    quietly."""
+    others = re.findall(r"fontselect: \(([^,]+),[^)]*\) -> /", said)
+    others += re.findall(r"find any fallback with glyph \w+ for font: \(([^,]+),", said)
     if others:
         lacks = [chr(int(code, 16)) for code in re.findall(r"Glyph 0x([0-9A-Fa-f]+) not", said)]
         what = f" It has no {' '.join(dict.fromkeys(lacks))}" if lacks else ""
         names = {ours: name for name, ours in FONTS.items()}
-        font = others[0][0]
+        font = others[0]
         raise StudioError(f"{names.get(font, font)} could not draw all of its text.{what}")
 
 
@@ -230,6 +233,39 @@ def check_places(events: list[Event], design: Design, work: Path) -> list[str]:
         if any(frame[::WIDTH]) or any(frame[WIDTH - 1 :: WIDTH]):
             problems.append(f"{event.where} runs off the side")
     return problems
+
+
+def draw_note(
+    text: str, style: str, turn: float, size: float, font: str | None, design: Design
+) -> bytes:
+    """One note alone in the middle of a clear frame, as a PNG, exactly as a cut draws it.
+
+    Moving a note does not change how it looks, so the page can slide this picture about.
+    """
+    event = Event("the note", 0, FPS, style, note_text(text, 50, 50, turn, size, font))
+    # Edges are mixed with what is under them, so what is clear has the colour of the note.
+    under = PAPER if style == "printed" else design.note_color
+    blank = (
+        f"color=0x{under[1:]}:s={WIDTH}x{HEIGHT}:r={FPS}:d=1,scale=out_color_matrix=bt709,"
+        "format=yuva444p,lut=a=0"
+    )
+    # FFmpeg would apply an opacity twice on a clear frame, so the note is drawn solid first.
+    solid = replace(design, note_opacity=100)
+    clear = 1 if style == "printed" else design.note_opacity / 100
+    with tempfile.TemporaryDirectory(prefix="mstudio-") as made:
+        work = Path(made)
+        draw = drawing([event], solid, work)
+        look = (
+            f"{draw}:alpha=1,scale=in_color_matrix=bt709,format=rgba,colorchannelmixer=aa={clear}"
+        )
+        check_fonts(
+            run(
+                *("-f", "lavfi", "-i", blank, "-vf", look, "-frames:v", "1"),
+                "note.png",
+                cwd=work,
+            )
+        )
+        return (work / "note.png").read_bytes()
 
 
 def _part(pixels: int) -> str:

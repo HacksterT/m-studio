@@ -71,6 +71,8 @@ It follows an episode through five steps: cast, plan and budget, shots, cut, rel
 
 The button at the top says whether media-services is connected. The scripts never start or stop it. Without it the page works, apart from making new pictures, clips and voiceover. Starting or stopping leaves a studio alone while it is busy with a job.
 
+The Cut step has an editor for everything in `timeline.json`: trims, order, words placed by dragging, voiceover, music and cards. It saves as you go, and lists what would stop the cut. The words are drawn by FFmpeg, so they look as they will in the finished file.
+
 Only this Mac can open it. The rest of this file is the same work from the command line.
 
 ## Making the cast

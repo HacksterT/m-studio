@@ -226,15 +226,12 @@ def update_timeline(episode: str, say: Say, root: Path = SERIES_DIR) -> Path:
         say(f"{path} written")
     else:
         old = read_timeline(path)
-        shots = []
-        for shot in old.shots:
-            take = picks.get(shot.id, {}).get("take", shot.take)
-            if take != shot.take:
-                say(f"{shot.id} is now take {take}")
+        timeline = with_picks(old, picks)
+        for shot, new in zip(old.shots, timeline.shots, strict=True):
+            if new.take != shot.take:
+                say(f"{shot.id} is now take {new.take}")
                 if shot.take and (shot.start or shot.end is not None):
                     say(f"  It is still trimmed as take {shot.take} was, so look at that")
-            shots.append(replace(shot, take=take))
-        timeline = replace(old, shots=tuple(shots))
         if timeline == old:
             say(f"{path} is up to date")
         else:
@@ -296,11 +293,22 @@ def read_timeline(path: Path) -> Timeline:
         data = json.loads(path.read_text("utf-8"))
     except json.JSONDecodeError as e:
         raise StudioError(f"{path}:{e.lineno}: is not JSON: {e.msg}") from None
+    return parse_timeline(data, f"{path}: ")
+
+
+def parse_timeline(data: object, where: str = "") -> Timeline:
+    """What is in a timeline.json, or everything wrong with it."""
     reader = _Reader()
     timeline = reader.timeline(data)
     if reader.problems:
-        raise StudioError("\n".join(f"{path}: {p}" for p in reader.problems))
+        raise StudioError("\n".join(f"{where}{p}" for p in reader.problems))
     return timeline
+
+
+def with_picks(timeline: Timeline, picks: dict[str, dict]) -> Timeline:
+    """The same cut, of the takes that are chosen now."""
+    shots = (replace(s, take=picks.get(s.id, {}).get("take", s.take)) for s in timeline.shots)
+    return replace(timeline, shots=tuple(shots))
 
 
 def render(timeline: Timeline) -> str:

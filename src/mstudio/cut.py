@@ -65,6 +65,7 @@ CARD_ZOOM = 0.05
 LOGO_WIDTH = 240
 
 PRESET = "medium"
+REFUSED = "The cut cannot be made:"
 LONGEST_ERROR = 0.1  # seconds between the finished file and its timeline
 
 BT709 = "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709"
@@ -195,6 +196,17 @@ def cut(episode: str, say: Say, root: Path = SERIES_DIR) -> Path:
     cards = f" and {len(layout.cards)} cards" if layout.cards else ""
     say(f"{len(clips)} shots{cards}, {layout.seconds:.1f} seconds, {heard}")
     return out / "cut.mp4"
+
+
+def check_cut(timeline: Timeline, folder: Path) -> list[str]:
+    """What would stop this timeline being cut, without cutting it."""
+    try:
+        design = read_design(folder.parent.parent)
+        layout = lay_out(timeline, folder, folder.parent.parent / "audio")
+        with tempfile.TemporaryDirectory(prefix="mstudio-") as work:
+            return check_places(_words(layout, design), design, Path(work))
+    except StudioError as e:
+        return [line for line in str(e).splitlines() if line != REFUSED]
 
 
 def lay_out(timeline: Timeline, folder: Path, audio: Path) -> Layout:
@@ -522,4 +534,4 @@ def _loudness(sound: Path) -> float:
 
 def _refuse(problems: list[str]) -> None:
     if problems:
-        raise StudioError("\n".join(["The cut cannot be made:", *dict.fromkeys(problems)]))
+        raise StudioError("\n".join([REFUSED, *dict.fromkeys(problems)]))
