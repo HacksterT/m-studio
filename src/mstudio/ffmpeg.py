@@ -36,6 +36,14 @@ def binary(name: str) -> str:
     return found
 
 
+@cache
+def has_filter(name: str) -> bool:
+    """Whether this FFmpeg was built with a filter. Homebrew's plain one has no `ass`."""
+    command = [binary("ffmpeg"), "-hide_banner", "-filters"]
+    said = subprocess.run(command, capture_output=True, text=True, errors="replace").stdout
+    return any(line.split()[1:2] == [name] for line in said.splitlines())
+
+
 def run(*args: str | Path, cwd: Path | None = None) -> str:
     """Run ffmpeg, writing over its output. Returns what it said."""
     command = [binary("ffmpeg"), "-hide_banner", "-nostdin", "-nostats", "-y", *map(str, args)]

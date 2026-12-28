@@ -57,7 +57,13 @@ def test_the_first_timeline_of_an_episode(timeline, folder):
         ("theme", "E01-S04", 0, "E01-S06")
     ]
     assert made["sting"] == {"file": "sting", "shot": "E01-S06", "at": 5, "gain_db": -6}
-    assert made["cards"] == []
+    (note,) = made["shots"][4]["overlays"]
+    assert (note["text"], note["style"]) == ("I should have mailed it. (J.)", "note")
+    assert [s["overlays"] for s in made["shots"] if s["id"] != "E01-S05"] == [[]] * 5
+    verse, end = made["cards"]
+    assert (verse["text"], verse["seconds"]) == ("Be still, and know that I am God.", 5)
+    assert verse["still"] == {"shot": "E01-S05", "at": 2}
+    assert (end["lines"], end["seconds"]) == (["A sample series.", "Read Psalm 46:10."], 3)
     assert "No take chosen yet: E01-S02, E01-S03, E01-S04, E01-S06" in said
 
 
@@ -140,12 +146,74 @@ def test_what_is_read_is_what_was_written(folder):
         (lambda d: d["sting"].update(shot="E01-S09"), "sting names E01-S09"),
         (lambda d: d.update(version=2), "version is 2, and this reads 1"),
         (lambda d: d.update(shots={}), "shots is not a list"),
+        (lambda d: note(d).update(text=" "), r"E01-S05 overlays\[0\]: text has no words"),
+        (lambda d: note(d).update(style="neon"), 'style is not "note" or "printed"'),
+        (lambda d: note(d).update(font=["Arial"]), "font is not one of Caveat"),
+        (lambda d: note(d).update(size=0), "size is not above zero"),
+        (lambda d: note(d).update(colour="red"), "has colour, which is not used here"),
+        (lambda d: d["cards"][0].update(kind="title"), r"cards\[0\] is not a card"),
+        (lambda d: d["cards"][0].update(seconds=None), "seconds is not a number"),
+        (lambda d: d["cards"][0].pop("still"), r"cards\[0\] has no still"),
+        (lambda d: d["cards"][0]["still"].update(shot="E01-S09"), "has a still of E01-S09"),
+        (lambda d: d["cards"][1].update(lines="Read it"), "lines is not a list"),
     ],
 )
 def test_a_mistake_is_named(folder, change, how, message):
     change(how)
     with pytest.raises(StudioError, match=message):
         read_timeline(folder / "timeline.json")
+
+
+def note(data: dict) -> dict:
+    return data["shots"][4]["overlays"][0]
+
+
+def test_notes_take_their_look_from_the_script(timeline, folder, edit):
+    script = "season-01/e01/script.md"
+    edit(
+        script,
+        "- S05, handwritten in blue: *I should have mailed it. (J.)*",
+        """\
+- S05, handwritten in blue: *One.*
+- S05, in different handwriting: *Two.*
+- S01, typed on a receipt: *Three.*
+- S02: *Four.*
+- S03: her phone lights up with a name we do not see""",
+    )
+    (folder / "timeline.json").unlink()
+    made, said = timeline()
+    looks = [
+        (o["text"], o["style"], o["font"], o["y"]) for s in made["shots"] for o in s["overlays"]
+    ]
+    assert looks == [
+        ("Three.", "printed", None, 42),
+        ("Four.", "note", None, 42),
+        ("One.", "note", None, 42),
+        ("Two.", "note", "Homemade Apple", 56),
+    ]
+    assert made["cards"][0]["still"]["shot"] == "E01-S01"
+    assert "need a person" in said and "S03: her phone lights up" in said
+
+
+def test_a_series_sets_its_own_end_card(timeline, folder, root):
+    (root / "sample/lettering.json").write_text('{"end_card": ["One.", "Two, {reference}."]}')
+    (folder / "timeline.json").unlink()
+    assert timeline()[0]["cards"][-1]["lines"] == ["One.", "Two, Psalm 46:10."]
+    (root / "sample/lettering.json").unlink()
+    (folder / "timeline.json").unlink()
+    assert timeline()[0]["cards"][-1]["lines"] == ["Psalm 46:10"]
+
+
+def test_words_missing_from_an_edited_timeline_are_mentioned(timeline, change):
+    def strip(data):
+        data["shots"][4]["overlays"], data["cards"] = [], []
+
+    change(strip)
+    made, said = timeline()
+    assert made["cards"] == []
+    assert 'E01-S05 has a note in the script and not here: "I should have mailed it. (J.)"' in said
+    assert "a verse card that is not here: Psalm 46:10 (KJV)" in said
+    assert "There is no end card here" in said
 
 
 def test_every_mistake_is_named_at_once(folder, change):

@@ -5,12 +5,15 @@
     {"id": "E01-S02", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [], "overlays": []},
     {"id": "E01-S03", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [], "overlays": []},
     {"id": "E01-S04", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [], "overlays": []},
-    {"id": "E01-S05", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [{"file": "vo/E01-S05", "at": 0.8, "gain_db": 0}], "overlays": []},
+    {"id": "E01-S05", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [{"file": "vo/E01-S05", "at": 0.8, "gain_db": 0}], "overlays": [{"text": "I should have mailed it. (J.)", "style": "note", "x": 50, "y": 42, "turn": 2, "size": 84, "at": 0.5, "seconds": null, "font": null}]},
     {"id": "E01-S06", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [], "overlays": []}
   ],
   "music": [
     {"file": "theme", "from": "E01-S04", "at": 0.0, "to": "E01-S06", "start": 0, "gain_db": -18}
   ],
   "sting": {"file": "sting", "shot": "E01-S06", "at": 5.0, "gain_db": -6},
-  "cards": []
+  "cards": [
+    {"kind": "verse", "text": "Be still, and know that I am God.", "reference": "Psalm 46:10 (KJV)", "still": {"shot": "E01-S05", "at": 2.0}, "seconds": 5},
+    {"kind": "end", "lines": ["A sample series.", "Read Psalm 46:10."], "seconds": 3}
+  ]
 }

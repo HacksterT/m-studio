@@ -1,7 +1,7 @@
 ---
 type: user-story
 feature: F01
-status: draft
+status: completed
 created: 2026-12-28
 priority: high
 ---
@@ -46,25 +46,25 @@ Text is drawn through an ASS subtitle file, which needs Homebrew's `ffmpeg-full`
 
 ## Acceptance Criteria
 
-- [ ] `mstudio timeline` fills in each simple overlay from the script, on its shot, with the note style and a default place, and lists the ones a person must write
-- [ ] Each overlay's text, place, turn, size, start and length can be edited in the timeline, and the cut follows
-- [ ] `mstudio captions sample/s01e01` writes captions with the script's exact words and the clip's timing, and flags a line whose spoken words differ
-- [ ] Voiceover on a shot that shows the same note is not captioned
-- [ ] The verse card's text matches the script exactly, and the end card names that episode's reference. Sample Episode 2 gets two verse cards and its own end card
-- [ ] Apostrophes, quotation marks, colons and the arrow in sample Episode 2's ticket all draw correctly
-- [ ] Without the `ass` filter the command refuses and names `ffmpeg-full`. It never makes a video with the text missing
-- [ ] No caption or note falls in the top 10 or bottom 20 percent, where phone apps draw over the picture
-- [ ] `mstudio export` refuses until `mstudio approve sample/s01e01 cut` has approved that exact file, then writes `out/sample-s01e01.mp4`. A new cut needs a new approval
-- [ ] Fonts are in the repo with their licences
+- [x] `mstudio timeline` fills in each simple overlay from the script, on its shot, with the note style and a default place, and lists the ones a person must write
+- [x] Each overlay's text, place, turn, size, start and length can be edited in the timeline, and the cut follows
+- [x] `mstudio captions sample/s01e01` writes captions with the script's exact words and the clip's timing, and flags a line whose spoken words differ
+- [x] Voiceover on a shot that shows the same note is not captioned
+- [x] The verse card's text matches the script exactly, and the end card names that episode's reference. Sample Episode 2 gets two verse cards and its own end card
+- [x] Apostrophes, quotation marks, colons and the arrow in sample Episode 2's ticket all draw correctly
+- [x] Without the `ass` filter the command refuses and names `ffmpeg-full`. It never makes a video with the text missing
+- [x] No caption or note falls in the top 10 or bottom 20 percent, where phone apps draw over the picture
+- [x] `mstudio export` refuses until `mstudio approve sample/s01e01 cut` has approved that exact file, then writes `out/sample-s01e01.mp4`. A new cut needs a new approval
+- [x] Fonts are in the repo with their licences
 
 ## Test Plan
 
 ### Automated
 
-- [ ] The ASS text for each style, and awkward characters
-- [ ] Captions from a saved list of timed words, including one wrong word. The speech model is never run in tests
-- [ ] Frames taken from a short cut differ where text should be, and nowhere else
-- [ ] Export refusals. Command: `uv run pytest`
+- [x] The ASS text for each style, and awkward characters
+- [x] Captions from a saved list of timed words, including one wrong word. The speech model is never run in tests
+- [x] Frames taken from a short cut differ where text should be, and nowhere else
+- [x] Export refusals. Command: `uv run pytest`
 
 ### Manual (Troy's Mac)
 
@@ -73,23 +73,23 @@ Text is drawn through an ASS subtitle file, which needs Homebrew's `ffmpeg-full`
 ## Tasks
 
 ### Build
-- [ ] Add the three open fonts and their licences
-- [ ] Write the ASS builder: styles, places, turn and escaping
-- [ ] Fill overlays and cards from the script
-- [ ] Write captions: spoken lines from quoted text in the prompt, matched in order to the timed words
-- [ ] Make the verse and end cards as clips and join them
-- [ ] Burn the text as the last picture step
-- [ ] Write `export` and the approval of a cut by the file's contents
+- [x] Add the three open fonts and their licences
+- [x] Write the ASS builder: styles, places, turn and escaping
+- [x] Fill overlays and cards from the script
+- [x] Write captions: spoken lines from quoted text in the prompt, matched in order to the timed words
+- [x] Make the verse and end cards as clips and join them
+- [x] Burn the text as the last picture step
+- [x] Write `export` and the approval of a cut by the file's contents
 
 ### Branch and pull request
-- [ ] Branch `cursor/f01-s06-letter-the-cut` from `main`, commit there, and open one pull request titled `F01-S06: Letter the cut: notes, captions and cards` with the checklist below
+- [x] Branch `cursor/f01-s06-letter-the-cut` from `main`, commit there, and open one pull request titled `F01-S06: Letter the cut: notes, captions and cards` with the checklist below
 
 ## PR checklist
 
-- [ ] Each acceptance criterion mapped to the test that proves it
-- [ ] How to verify: `uv sync && uv run pytest && uv run ruff check src tests`
-- [ ] A frame each of a note, a caption, a verse card and an end card
-- [ ] Mac-only follow-up: set `MSTUDIO_WHISPER_DIR` to media-services' model folder
+- [x] Each acceptance criterion mapped to the test that proves it
+- [x] How to verify: `uv sync && uv run pytest && uv run ruff check src tests`
+- [ ] A frame each of a note, a caption, a verse card and an end card. Looked at, but not attached: generated pictures are kept out of git
+- [x] Mac-only follow-up: set `MSTUDIO_WHISPER_DIR` to media-services' model folder
 
 ## Files likely touched
 
@@ -104,6 +104,8 @@ Load the speech model from a folder setting, `MSTUDIO_WHISPER_DIR`, with downloa
 A series may put a `logo.png` in its folder. The sample has none, so the end card must work without one.
 
 Match words loosely when timing (case, punctuation, contractions) and write captions exactly as scripted.
+
+The design ended up in a small `lettering.json` beside `assets.md`, because a change to `assets.md` withdraws the approval to spend and a new font should not.
 
 ## Blockers
 

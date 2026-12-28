@@ -29,7 +29,7 @@ A real first episode is the test of the whole idea, so this feature ends with ma
 | F01-S03 | Make and choose the cast pictures | Must-Have | Done |
 | F01-S04 | Render the shots and pick takes | Must-Have | Done |
 | F01-S05 | Assemble the cut | Must-Have | Done |
-| F01-S06 | Letter the cut: notes, captions and cards | Must-Have | Backlog |
+| F01-S06 | Letter the cut: notes, captions and cards | Must-Have | Done |
 | F01-S07 | Make a first real episode (kept privately) | Must-Have | Backlog |
 
 A finished story's file is in `tasks/completed/`.

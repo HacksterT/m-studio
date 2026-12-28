@@ -2,19 +2,24 @@
 
 import argparse
 import sys
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 
 from mstudio.approvals import (
     Scope,
     check_limit,
+    cut_scope,
     hashes,
     plan_scope,
     read_approval,
     refs_scope,
     write_approval,
 )
+from mstudio.captions import make_captions, without_captions
 from mstudio.cut import cut
+from mstudio.export import export
+from mstudio.ffmpeg import probe
 from mstudio.media import VIDEO_RESOLUTION, Media, MediaOff, Prices, estimate_plan
 from mstudio.problem import StudioError
 from mstudio.refs import TAKES, Gallery, make, needed, pick
@@ -41,10 +46,10 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
     check.add_argument("series", help="such as sample")
     plan = commands.add_parser("plan", help="show what making an episode involves and costs")
     plan.add_argument("episode", help="such as sample/s01e01")
-    approve = commands.add_parser("approve", help="Troy only: approve spending, up to a limit")
-    approve.add_argument("name", help="an episode for plan, or a series for refs")
-    approve.add_argument("gate", choices=["plan", "refs"])
-    approve.add_argument("--budget", type=float, required=True, help="the limit in dollars")
+    approve = commands.add_parser("approve", help="Troy only: approve spending, or a finished cut")
+    approve.add_argument("name", help="an episode for plan and cut, or a series for refs")
+    approve.add_argument("gate", choices=["plan", "refs", "cut"])
+    approve.add_argument("--budget", type=float, help="the limit in dollars, for plan and refs")
     status = commands.add_parser("status", help="show approvals, what is spent and what is left")
     status.add_argument("name", help="such as sample/s01e01, or sample for its cast pictures")
     _refs_commands(commands.add_parser("refs", help="make and choose a series' cast pictures"))
@@ -54,9 +59,15 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
     vo = commands.add_parser("vo", help="pay for the voiceover lines that have no file")
     vo.add_argument("episode")
     vo.add_argument("--again", action="append", metavar="SHOT", help="a new reading of this one")
-    cut_ = commands.add_parser("cut", help="join the takes, voiceover and music into one video")
+    captions = commands.add_parser("captions", help="time the spoken lines of the chosen takes")
+    captions.add_argument("episode")
+    cut_ = commands.add_parser("cut", help="join the takes, sound, words and cards into one video")
     cut_.add_argument("episode")
+    export_ = commands.add_parser("export", help="copy out the cut Troy approved")
+    export_.add_argument("episode")
     args = parser.parse_args(argv)
+    if args.command == "approve" and (args.budget is None) != (args.gate == "cut"):
+        parser.error("plan and refs need --budget, and cut has none")
 
     media = media or Media()
     try:
@@ -70,6 +81,8 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
                 print(show_plan(made))
                 print(f"\nNo prices: {e}", file=sys.stderr)
         elif args.command == "approve":
+            if args.gate == "cut":
+                return approve_cut(args.name, root)
             return run_approve(args.name, args.gate, args.budget, root, media)
         elif args.command == "refs":
             run_refs(args, root, media)
@@ -85,9 +98,14 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
             make_voiceover(args.episode, media, print, tuple(args.again or ()), root)
         elif args.command == "cut":
             print(cut(args.episode, print, root))
+        elif args.command == "captions":
+            make_captions(args.episode, print, root)
+        elif args.command == "export":
+            print(export(args.episode, root))
         elif "/" in args.name:
             print(show_status(plan_scope(args.name, root)))
             print(show_shots(args.name, root))
+            print(show_cut(args.name, root))
         else:
             print(show_status(refs_scope(args.name, root)))
             print(show_cast(args.name, root))
@@ -215,8 +233,7 @@ def show_cast(series: str, root: Path) -> str:
 
 def run_approve(name: str, gate: str, limit: float, root: Path, media: Media) -> int:
     """Gate 1. Show what is being approved, and take the typed name as the signature."""
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
-        raise StudioError("approve is Troy's command and runs only in a terminal")
+    _at_terminal()
     check_limit(limit)
     scope = plan_scope(name, root) if gate == "plan" else refs_scope(name, root)
     # Taken before the plan is read, so an edit made while it is on screen withdraws it.
@@ -236,16 +253,58 @@ def run_approve(name: str, gate: str, limit: float, root: Path, media: Media) ->
     print(f"\nLimit {dollars(limit)}, of which {dollars(spent)} is already spent.")
     if spent + estimate > limit:
         print("The estimate does not fit, so rendering will stop at the limit.")
+    if not _signed(name):
+        return 1
+    write_approval(scope, limit, files)
+    print(f"Approved up to {dollars(limit)}.")
+    return 0
+
+
+def approve_cut(episode: str, root: Path) -> int:
+    """Gate 2. The file itself is what is approved, so any new cut needs approving again."""
+    _at_terminal()
+    scope = cut_scope(episode, root)
+    path = scope.files[0]
+    if not path.is_file():
+        raise StudioError(f"there is no cut of {episode}. Make it with: mstudio cut {episode}")
+    files = hashes(scope)
+    made = datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+    print(f"{path}\n{probe(path).seconds:.1f} seconds, made {made}")
+    if waiting := without_captions(episode, root):
+        print(f"Spoken without captions: {', '.join(waiting)}")
+    if not _signed(episode):
+        return 1
+    write_approval(scope, None, files)
+    print(f"Approved. Copy it out with: mstudio export {episode}")
+    return 0
+
+
+def _at_terminal() -> None:
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        raise StudioError("approve is Troy's command and runs only in a terminal")
+
+
+def _signed(name: str) -> bool:
     try:
         typed = input(f"Type {name} to approve: ").strip()
     except EOFError:
         typed = ""
     if typed != name:
         print("Not approved.", file=sys.stderr)
-        return 1
-    write_approval(scope, limit, files)
-    print(f"Approved up to {dollars(limit)}.")
-    return 0
+    return typed == name
+
+
+def show_cut(episode: str, root: Path) -> str:
+    """Whether the finished video is made, and may leave."""
+    scope = cut_scope(episode, root)
+    if not scope.files[0].is_file():
+        return "Cut           not made"
+    approval = read_approval(scope)
+    if approval is None:
+        return f"Cut           made, not approved. Troy approves it with: {scope.command}"
+    if not approval.holds:
+        return f"Cut           made again since the one approved {approval.approved_at}"
+    return f"Cut           approved {approval.approved_at}"
 
 
 def show_status(scope: Scope) -> str:

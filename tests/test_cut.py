@@ -90,6 +90,7 @@ def studio(tmp_path_factory):
         shot["take"] = 1
     data["shots"][4]["vo"][0]["at"] = 0.5
     data["sting"]["at"] = 1.5
+    data["shots"][4]["overlays"], data["cards"] = [], []  # test_lettering.py has the words
     path.write_text(json.dumps(data))
 
     with pytest.MonkeyPatch.context() as m:
@@ -250,9 +251,9 @@ def test_cutting_again_converts_only_what_changed(folder, monkeypatch):
     converted = []
     real = cutting.run
 
-    def spy(*args):
+    def spy(*args, **kwargs):
         converted.extend(a for a in args if str(a).endswith(".part.mkv"))
-        return real(*args)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(cutting, "run", spy)
     main(["cut", ONE], folder.parents[2])
@@ -308,7 +309,11 @@ def test_everything_missing_is_named_before_ffmpeg_starts(folder, monkeypatch, c
         (lambda d: d["music"][0].update(start=16), "theme.mp3 ends 2.0 seconds before E01-S06"),
         (lambda d: d["music"][0].update(at=1.5), "after its end"),
         (lambda d: d["sting"].update(at=3), "sting: starts 3 seconds into E01-S06"),
-        (lambda d: d["shots"][0].update(overlays=[{"text": "x"}]), "cannot be drawn yet"),
+        (lambda d: d["shots"][0].update(overlays=[{"text": "x", "at": 2}]), "shows from 2 seconds"),
+        (
+            lambda d: d["shots"][0].update(overlays=[{"text": "x", "at": 1, "seconds": 2}]),
+            "from 1 seconds to 3, and the shot is 1.5",
+        ),
     ],
 )
 def test_what_does_not_fit_is_refused(folder, lay_out, how, message):
