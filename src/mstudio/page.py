@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from mstudio.approvals import Scope, cut_scope, hashes, plan_scope, read_approval, refs_scope
+from mstudio.bible import is_described, read_characters
 from mstudio.captions import without_captions
 from mstudio.ffmpeg import probe
 from mstudio.files import read_picks
@@ -20,6 +21,7 @@ from mstudio.series import (
     SERIES_DIR,
     VOICEOVER,
     Cast,
+    Plan,
     check_series,
     episode_dir,
     plan_episode,
@@ -101,12 +103,23 @@ def show_episode(name: str, media: Media, root: Path = SERIES_DIR) -> dict:
             {"key": k, "label": label, "done": done[k], "now": k == now} for k, label in STEPS
         ],
         "gates": gates,
+        "people": _people(root / series, plan, cast),
         "cast": pictures,
         "voiceless": voiceless,
         "shots": shots,
         "cut": cut,
         "takes_each": TAKES,
     }
+
+
+def _people(series: Path, plan: Plan, cast: Cast) -> list[dict]:
+    """The bible's characters, with those in this episode first."""
+    here = {tag for p in plan.shots for tag in p.shot.refs} & cast.characters
+    found = [
+        person | {"here": any(is_described(tag, person["name"]) for tag in here)}
+        for person in read_characters(series)
+    ]
+    return sorted(found, key=lambda person: not person["here"])
 
 
 def _gate(scope: Scope, estimate: float | None) -> dict:

@@ -99,6 +99,9 @@ main > * { min-width: 0; }
 .item > * { min-width: 0; }
 .item > p { max-width: 80ch; }
 .item header { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr)); gap: 1rem; padding: 0; list-style: none; }
+.people .item { align-content: start; }
+details .people { margin-top: .75rem; }
 .tag { padding: .1rem .625rem; font-size: .8125rem; color: var(--soft); background: var(--well); border-radius: 99px; }
 .tag.choose { color: var(--warn); background: var(--warn-wash); }
 .tag.chosen { color: var(--go); background: var(--go-wash); }

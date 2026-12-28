@@ -11,6 +11,12 @@ export interface Gate {
   files: Record<string, string>;
 }
 
+export interface Person {
+  name: string;
+  here: boolean;
+  about: { label: string | null; words: string }[];
+}
+
 export interface Picture {
   name: string;
   state: "ready" | "waiting" | "choose" | "chosen";
@@ -64,6 +70,8 @@ export interface Episode {
   media_off: string | null;
   steps: { key: StepKey; label: string; done: boolean; now: boolean }[];
   gates: { refs: Gate; plan: Gate; cut: Gate };
+  /** The bible's characters, those in this episode first. */
+  people: Person[];
   cast: Picture[];
   /** Who speaks in this episode and has no voice yet. */
   voiceless: string[];
