@@ -37,6 +37,7 @@ docs/
   decisions/                          why the stack and boundaries are what they are
 tasks/                                PRDs: backlog/, active, completed/
 src/mstudio/  tests/                  the mstudio command
+scripts/                              start and stop what the studio needs running
 fonts/                                every font words are drawn with, and its licence
 ```
 
@@ -54,7 +55,7 @@ uv run mstudio status sample/s01e01    # what is approved, spent and left
 uv run pytest                          # offline, and needs only the sample
 ```
 
-Prices come from media-services, which has to be running for them. Set `MSTUDIO_MEDIA_URL` if it is not at `http://127.0.0.1:8410`.
+Prices come from media-services, which has to be running for them. `scripts/m-studio-start.sh` starts it if it is not, and `scripts/m-studio-stop.sh` stops it unless a render could be lost. Both look for it beside this repo, or in `MEDIA_SERVICES_DIR`. Set `MSTUDIO_MEDIA_URL` if it is not at `http://127.0.0.1:8410`.
 
 Only Troy approves spending: `mstudio approve sample/s01e01 plan --budget 30` for an episode, or `mstudio approve sample refs --budget 6` for a series' cast pictures. The limit is a total, so it includes what is already spent. Changing the script, `assets.md` or `refs.json` withdraws the approval. A request whose real cost is not known counts at its estimate.
 
