@@ -22,7 +22,7 @@ Each line of dialogue belongs to whoever is named first in its sentence, or in t
 
 A note to whoever finishes the cut is written `*(like this)*` in a shot's prompt. It is left out of what the video model is sent. The rest of the prompt and the whole audio line are sent as written, so neither should mention anything added in the edit.
 
-Under `## VO`, each line is `- S05: "words"`. Under `## Overlays`, the simple form is `- S05: *words*` or `- S05, how it looks: *words*`. Anything else there, such as a nested list or a note after the words, is kept as written and listed by `mstudio plan` as needing a person.
+Under `## VO`, each line is `- S05: "words"`. Under `## Overlays`, the simple form is `- S05: *words*` or `- S05, how it looks: *words*`. Anything else there, such as a nested list or a note after the words, is kept as written and listed by `mstudio plan` as needing a person. How it looks decides how it is drawn: print, typed, ticket, receipt, screen or phone makes a plain printed card, different or another makes a second handwriting, and everything else is the series' handwriting.
 
 The sections are `Script`, `Shots`, `VO`, `Overlays`, `Verse card` (or `Verse cards`) and `Series end card`. Any other heading is an error, so a misspelled one cannot hide what is under it.
 

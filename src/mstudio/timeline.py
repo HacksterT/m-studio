@@ -6,13 +6,16 @@ or taken out without touching any other line.
 """
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
 from mstudio.files import read_picks, write
+from mstudio.lettering import FONTS, Design, read_design
 from mstudio.problem import StudioError
+from mstudio.script import Episode
 from mstudio.series import SERIES_DIR, Plan, episode_dir, plan_episode
 
 FILE = "timeline.json"
@@ -23,6 +26,12 @@ MUSIC_AT_END = 15  # seconds of theme that every episode closes on
 THEME_DB = -18
 STING_BEFORE_END = 1.0
 STING_DB = -6
+
+NOTE_AT = 0.5
+NOTE_Y = 42  # percent of the way down the frame
+NOTE_BELOW = 14  # each further note on a shot
+PRINTED = re.compile(r"\b(print|typed|ticket|receipt|screen|phone)", re.I)
+OTHER_HAND = re.compile(r"\b(different|another)\b", re.I)
 
 Say = Callable[[str], None]
 
@@ -37,6 +46,21 @@ class Voice:
 
 
 @dataclass(frozen=True)
+class Overlay:
+    """Words on a shot, handwritten ("note") or on a plain card ("printed")."""
+
+    text: str
+    style: str = "note"
+    x: float = 50  # its centre, in percent of the frame
+    y: float = NOTE_Y
+    turn: float = 2  # degrees, anticlockwise
+    size: float = 84
+    at: float = NOTE_AT
+    seconds: float | None = None  # None is to the end of its shot
+    font: str | None = None  # None is the series' own
+
+
+@dataclass(frozen=True)
 class ShotCut:
     id: str
     take: int | None = None
@@ -44,7 +68,7 @@ class ShotCut:
     end: float | None = None  # and to stop. None is the take's own end
     gain_db: float = 0
     vo: tuple[Voice, ...] = ()
-    overlays: tuple[dict, ...] = ()
+    overlays: tuple[Overlay, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -68,16 +92,46 @@ class Sting:
 
 
 @dataclass(frozen=True)
+class Still:
+    """One picture out of a shot."""
+
+    shot: str
+    at: float = 0
+
+
+@dataclass(frozen=True)
+class VerseCard:
+    """The script's verse, over a blurred still."""
+
+    kind: str = field(default="verse", kw_only=True)
+    text: str
+    reference: str
+    still: Still
+    seconds: float = 5
+
+
+@dataclass(frozen=True)
+class EndCard:
+    """The series' own lines, on black."""
+
+    kind: str = field(default="end", kw_only=True)
+    lines: tuple[str, ...]
+    seconds: float = 3
+
+
+@dataclass(frozen=True)
 class Timeline:
     shots: tuple[ShotCut, ...]
     music: tuple[Music, ...] = ()
     sting: Sting | None = None
-    cards: tuple[dict, ...] = ()
+    cards: tuple[VerseCard | EndCard, ...] = ()  # after the last shot
     version: int = field(default=VERSION, kw_only=True)
 
 
-def make_timeline(plan: Plan, picks: dict[str, dict]) -> Timeline:
-    """An episode's first timeline: the script's order, the chosen takes and the usual music."""
+def make_timeline(plan: Plan, picks: dict[str, dict], design: Design | None = None) -> Timeline:
+    """An episode's first timeline: the script's order and words, the chosen takes, the usual
+    music and cards."""
+    notes = _overlays(plan.episode)
     voices: dict[str, list[str]] = {}
     for file, shot, _ in voice_files(plan):
         voices.setdefault(shot, []).append(file)
@@ -90,12 +144,44 @@ def make_timeline(plan: Plan, picks: dict[str, dict]) -> Timeline:
                 for files in [voices.get(p.shot.id, [])]
                 for i, file in enumerate(files)
             ),
+            overlays=tuple(notes.get(p.shot.id, ())),
         )
         for p in plan.shots
     )
     last = plan.shots[-1].shot
     sting = Sting("sting", last.id, max(0, last.seconds - STING_BEFORE_END))
-    return Timeline(shots, _theme(plan), sting)
+    return Timeline(shots, _theme(plan), sting, _cards(plan, notes, design or Design()))
+
+
+def _overlays(episode: Episode) -> dict[str, list[Overlay]]:
+    """The notes the script gives in full, by shot. The rest need a person."""
+    found: dict[str, list[Overlay]] = {}
+    for item in episode.overlays:
+        if item.needs_person:
+            continue
+        here, style = found.setdefault(item.shot, []), item.style or ""
+        made = Overlay(item.text, y=NOTE_Y + NOTE_BELOW * len(here))
+        if PRINTED.search(style):
+            made = replace(made, style="printed", turn=0, size=52)
+        elif OTHER_HAND.search(style):
+            made = replace(made, font="Homemade Apple", size=64)
+        here.append(made)
+    return found
+
+
+def _cards(
+    plan: Plan, notes: dict[str, list[Overlay]], design: Design
+) -> tuple[VerseCard | EndCard, ...]:
+    """The verse over the shot with the note, or the last shot, and then the end card."""
+    shots = [p.shot for p in plan.shots]
+    shot = next((s for s in shots if s.id in notes), shots[-1])
+    still = Still(shot.id, round(shot.seconds / 2, 2))
+    lines = [line.replace("{reference}", plan.episode.jot) for line in design.end_card]
+    if own := plan.episode.end_card:  # this episode's, in place of the series' first line
+        words = re.search(r"\*([^*]+)\*", own)
+        lines[0] = " ".join((words[1] if words else own).split())
+    verses = [VerseCard(v.text, v.reference, still) for v in plan.episode.verses]
+    return (*verses, EndCard(tuple(lines)))
 
 
 def voice_files(plan: Plan) -> list[tuple[str, str, str]]:
@@ -135,7 +221,7 @@ def update_timeline(episode: str, say: Say, root: Path = SERIES_DIR) -> Path:
     folder = episode_dir(episode, root)
     path, picks = folder / FILE, read_picks(folder)
     if not path.is_file():
-        timeline = make_timeline(plan, picks)
+        timeline = make_timeline(plan, picks, read_design(folder.parent.parent))
         write(path, render(timeline).encode())
         say(f"{path} written")
     else:
@@ -156,6 +242,10 @@ def update_timeline(episode: str, say: Say, root: Path = SERIES_DIR) -> Path:
         _compare(plan, timeline, say)
     if waiting := [shot.id for shot in timeline.shots if shot.take is None]:
         say(f"No take chosen yet: {', '.join(waiting)}")
+    if by_hand := [item for item in plan.episode.overlays if item.needs_person]:
+        say("Overlays that need a person to write them:")
+        for item in by_hand:
+            say(f"  line {item.line}: {item.source}")
     return path
 
 
@@ -172,6 +262,31 @@ def _compare(plan: Plan, timeline: Timeline, say: Say) -> None:
     for file, shot, _ in voice_files(plan):
         if shot in here and not here[shot].vo:
             say(f'{shot} has voiceover in the script and not here. To use it, add "{file}" to it')
+    for shot, notes in _overlays(plan.episode).items():
+        shown = [overlay.text for overlay in here[shot].overlays] if shot in here else []
+        for note in notes if shot in here else ():
+            if note.text not in shown:
+                say(f'{shot} has a note in the script and not here: "{note.text}"')
+    if gone := unused_verses(plan.episode, timeline):
+        say(f"The script has a verse card that is not here: {', '.join(gone)}")
+    if not any(isinstance(card, EndCard) for card in timeline.cards):
+        say("There is no end card here")
+
+
+def unused_verses(episode: Episode, timeline: Timeline) -> list[str]:
+    here = {card.reference for card in timeline.cards if isinstance(card, VerseCard)}
+    return [verse.reference for verse in episode.verses if verse.reference not in here]
+
+
+def check_verses(episode: Episode, timeline: Timeline) -> None:
+    """Refuse a verse card that is not the script's, to the letter. That is Scripture."""
+    script = {(verse.text, verse.reference) for verse in episode.verses}
+    for card in timeline.cards:
+        if isinstance(card, VerseCard) and (card.text, card.reference) not in script:
+            raise StudioError(
+                f"the {card.reference} card is not what the script has. Scripture is checked"
+                " there, so correct the script or copy the card from it"
+            )
 
 
 def read_timeline(path: Path) -> Timeline:
@@ -209,6 +324,9 @@ def render(timeline: Timeline) -> str:
     )
 
 
+NUMBERS = ("start", "end", "at", "gain_db", "x", "y", "turn", "size", "seconds")
+
+
 class _Reader:
     """Turns JSON into a Timeline, and keeps every problem found on the way."""
 
@@ -227,7 +345,7 @@ class _Reader:
         sting = got.get("sting")
         if sting is not None:
             sting = self._make(sting, Sting, "sting")
-        cards = self._each(got.get("cards", []), "cards", self._raw)
+        cards = self._each(got.get("cards", []), "cards", self._card)
         if not shots and not self.problems:
             self.problems.append("shots is empty")
         if self.problems:
@@ -244,6 +362,11 @@ class _Reader:
                 self.problems.append(f"music[{i}] runs from {m.first} back to {m.to}")
         if sting and sting.shot not in order:
             self.problems.append(f"sting names {sting.shot}, which is not in shots")
+        for i, card in enumerate(cards):
+            if isinstance(card, VerseCard) and card.still.shot not in order:
+                self.problems.append(
+                    f"cards[{i}] has a still of {card.still.shot}, which is not in shots"
+                )
         return Timeline(shots, music, sting, cards)
 
     def _shot(self, data: object, where: str) -> ShotCut | None:
@@ -254,7 +377,11 @@ class _Reader:
                 "vo": self._each(
                     data.get("vo", []), f"{where} vo", lambda d, w: self._make(d, Voice, w)
                 ),
-                "overlays": self._each(data.get("overlays", []), f"{where} overlays", self._raw),
+                "overlays": self._each(
+                    data.get("overlays", []),
+                    f"{where} overlays",
+                    lambda d, w: self._make(d, Overlay, w),
+                ),
             }
         shot = self._make(data, ShotCut, where)
         if shot and shot.end is not None and shot.end <= shot.start:
@@ -269,10 +396,19 @@ class _Reader:
             data = {("first" if key == "from" else key): value for key, value in data.items()}
         return self._make(data, Music, where)
 
-    def _raw(self, data: object, where: str) -> dict | None:
-        if isinstance(data, dict):
-            return data
-        self.problems.append(f"{where} is not an object")
+    def _card(self, data: object, where: str) -> VerseCard | EndCard | None:
+        kind = data.get("kind") if isinstance(data, dict) else None
+        if kind == "verse":
+            if "still" in data:
+                data = data | {"still": self._make(data["still"], Still, f"{where} still")}
+            return self._make(data, VerseCard, where)
+        if kind == "end":
+            lines = data.get("lines")
+            if not isinstance(lines, list) or not all(isinstance(x, str) and x for x in lines):
+                self.problems.append(f"{where}: lines is not a list of words to show")
+                return None
+            return self._make(data | {"lines": tuple(lines)}, EndCard, where)
+        self.problems.append(f'{where} is not a card. Its kind is "verse" or "end"')
         return None
 
     def _each(self, data: object, where: str, read: Callable[[object, str], Any]) -> tuple:
@@ -291,16 +427,27 @@ class _Reader:
             if name in ("id", "file", "first", "to", "shot"):
                 if not isinstance(value, str) or not value:
                     self.problems.append(f"{where}: {says} is not a name")
+            elif name in ("text", "reference"):
+                if not isinstance(value, str) or not value.strip():
+                    self.problems.append(f"{where}: {says} has no words")
+            elif name == "style":
+                if value not in ("note", "printed"):
+                    self.problems.append(f'{where}: style is not "note" or "printed"')
+            elif name == "font":
+                if value is not None and str(value) not in FONTS:
+                    self.problems.append(f"{where}: font is not one of {', '.join(FONTS)}")
             elif name == "take":
                 if value is not None and (type(value) is not int or value < 1):
                     self.problems.append(f"{where}: take is not a take's number")
-            elif name in ("start", "end", "at", "gain_db"):
-                if value is None and name == "end":
+            elif name in NUMBERS:
+                if value is None and (name == "end" or (name == "seconds" and kind is Overlay)):
                     continue
                 if isinstance(value, bool) or not isinstance(value, int | float):
                     self.problems.append(f"{where}: {says} is not a number")
-                elif name != "gain_db" and value < 0:
+                elif name in ("start", "end", "at") and value < 0:
                     self.problems.append(f"{where}: {says} is before the start")
+                elif name in ("size", "seconds") and value <= 0:
+                    self.problems.append(f"{where}: {says} is not above zero")
         return kind(**got) if len(self.problems) == before else None
 
     def _fields(self, data: object, kind: type, where: str) -> dict | None:

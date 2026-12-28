@@ -1,0 +1,6 @@
+{
+  "note_font": "Caveat",
+  "note_color": "#1F3A93",
+  "note_opacity": 90,
+  "end_card": ["A sample series.", "Read {reference}."]
+}

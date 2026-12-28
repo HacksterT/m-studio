@@ -22,11 +22,13 @@ series/<series>/
   refs/  audio/                       chosen reference pictures and their takes, music
   picks.json                          which take of each picture was chosen
   voices.json                         each speaking character's voice, and the voiceover's
+  lettering.json  logo.png            how notes look and what the end card says. Both optional
   season-01/e01/
     script.md                         script, shots, voiceover, overlays, verse card
     approvals.json  spend.jsonl       what Troy approved, and every paid request
     picks.json                        which take each shot uses
-    timeline.json                     how the takes, voiceover and music become one video
+    timeline.json                     how the takes, sound, notes and cards become one video
+    captions.json                     when each spoken line is said
     takes/  vo/  out/                 renders and the finished cut
 docs/
   episode-format.md                   how script.md is laid out
@@ -35,13 +37,14 @@ docs/
   decisions/                          why the stack and boundaries are what they are
 tasks/                                PRDs: backlog/, active, completed/
 src/mstudio/  tests/                  the mstudio command
+fonts/                                every font words are drawn with, and its licence
 ```
 
 A new season is a `season-02/` folder. A new series is a new folder under `series/`, with its own local git repo so its scripts have history. Its media is ignored there too.
 
 ## Status
 
-The studio can read a script, check it, price it, hold an approved budget, make the cast pictures, render the shots and join them into a video with voiceover and music. It cannot add text yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
+The studio can read a script, check it, price it, hold an approved budget, make the cast pictures, render the shots, join them into a video with voiceover, music, notes, captions and cards, and hand over the cut Troy approves. It has not made a real episode yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
 
 ```bash
 uv sync
@@ -88,7 +91,9 @@ Stop it at any time and run it again. It finds the clips it already sent and pay
 ```bash
 uv run mstudio vo sample/s01e01                   # voiceover lines that have no file. Paid, under a cent
 uv run mstudio timeline sample/s01e01             # writes timeline.json, or puts new picks into it
+uv run mstudio captions sample/s01e01             # times the spoken lines, on this Mac. Free
 uv run mstudio cut sample/s01e01                  # joins it all into out/cut.mp4. Free
+uv run mstudio export sample/s01e01               # copies the approved cut to out/sample-s01e01.mp4
 ```
 
 Music is found by name in the series' `audio/` folder: `theme` and `sting`, in any common sound format.
@@ -98,3 +103,32 @@ A voiceover file already in the episode's `vo/` always wins, so a line recorded 
 `timeline.json` is meant to be edited. Move a shot by moving its line. `start` and `end` trim a take, in seconds. `gain_db` makes something louder or quieter. Every time inside a shot counts from that shot's start, so nothing else needs changing. Running `timeline` again only puts in newly chosen takes.
 
 The cut is 1080x1920 at 24 frames a second and -14 LUFS. A clip of another shape is cropped to fill the frame. Voiceover lowers whatever is under it, and a line that runs past the end of its shot is refused rather than cut off. FFmpeg comes from Homebrew's `ffmpeg-full`, or the folder in `MSTUDIO_FFMPEG_DIR`.
+
+`export` copies out only the exact file Troy approved, with `mstudio approve sample/s01e01 cut`. Making the cut again needs a new approval.
+
+## Words on screen
+
+No video model writes any of them. They are drawn onto the finished picture with the fonts in `fonts/`, which needs the `ass` filter in `ffmpeg-full`. A font that lacks a character is refused, and so are words in the top 10 or bottom 20 percent of the frame, where phone apps draw their own.
+
+**Notes** come from the script's `## Overlays`, and each can be edited in the timeline:
+
+```json
+{"text": "I should have mailed it. (J.)", "style": "note", "x": 50, "y": 42, "turn": 2, "size": 84, "at": 0.5, "seconds": null, "font": null}
+```
+
+`x` and `y` are the centre of the words in percent of the frame, `turn` is in degrees, and `seconds` of `null` lasts to the end of the shot. `style` is `note` for handwriting or `printed` for a plain card, which is what a ticket, receipt or screen gets. `font` picks another from [fonts/](fonts/README.md). Items the script leaves to a person are listed and not drawn: add them to the shot's `overlays` yourself.
+
+**Captions** use the script's exact words. A speech model on this Mac only says when each was spoken, and a line it hears differently is marked `CHECK`, because the take may be wrong. A voiceover line that a note already shows is not captioned. `captions.json` can be edited, and a line is timed again only when its take or words change. This needs two things once:
+
+```bash
+uv sync --group captions
+export MSTUDIO_WHISPER_DIR=<media-services>/data/models/faster-whisper-small
+```
+
+**Cards** follow the last shot, in the timeline's `cards`: each verse over a blurred still, then the end card. A verse that differs from the script by one character is refused. The end card's lines come from the series' `lettering.json`, with `{reference}` for the episode's verse, and a script's own `## Series end card` replaces the first:
+
+```json
+{"note_font": "Caveat", "note_color": "#1F3A93", "note_opacity": 90, "end_card": ["A sample series.", "Read {reference}."]}
+```
+
+This is a file of its own, and not part of `assets.md`, so that changing a font does not withdraw the approval to spend.
