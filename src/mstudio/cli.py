@@ -31,6 +31,7 @@ from mstudio.series import (
     plan_episode,
     read_cast,
 )
+from mstudio.server import PORT, serve
 from mstudio.sheet import write_refs_sheet, write_takes_page
 from mstudio.shoot import Reel, Shoot, prepare, shoot
 from mstudio.shoot import pick as pick_take
@@ -65,6 +66,8 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
     cut_.add_argument("episode")
     export_ = commands.add_parser("export", help="copy out the cut Troy approved")
     export_.add_argument("episode")
+    serve_ = commands.add_parser("serve", help="run the studio page, for this Mac only")
+    serve_.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args(argv)
     if args.command == "approve" and (args.budget is None) != (args.gate == "cut"):
         parser.error("plan and refs need --budget, and cut has none")
@@ -100,6 +103,8 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
             print(cut(args.episode, print, root))
         elif args.command == "captions":
             make_captions(args.episode, print, root)
+        elif args.command == "serve":
+            serve(args.port)
         elif args.command == "export":
             print(export(args.episode, root))
         elif "/" in args.name:

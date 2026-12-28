@@ -44,7 +44,7 @@ Each story file is the whole prompt for one cloud-agent pull request. It carries
 
 ## Non-Goals
 
-- No web page. Review is by command and a plain HTML sheet (F02 is the page).
+- No web page here. F02 is the page, and was moved ahead of S07 so the first episode is made with it.
 - No unattended runs or automatic judging of takes (F03).
 - No writing of scripts by a model (F04).
 - No delivery into the Jot & Tittle app, and no posting anywhere (F05).

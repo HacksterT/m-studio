@@ -1,0 +1,255 @@
+"""What the studio page shows: one episode, step by step, read fresh from its files.
+
+Reads only. The page has no state of its own, so it and the command line can be mixed freely.
+"""
+
+import hashlib
+import math
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import quote
+
+from mstudio.approvals import Scope, cut_scope, hashes, plan_scope, read_approval, refs_scope
+from mstudio.captions import without_captions
+from mstudio.ffmpeg import probe
+from mstudio.media import Media, MediaError, Prices, estimate_plan
+from mstudio.problem import StudioError
+from mstudio.refs import TAKES, Gallery, needed, prompt_for
+from mstudio.series import SERIES_DIR, Cast, check_series, episode_dir, plan_episode, read_cast
+from mstudio.shoot import prepare
+from mstudio.spend import Budget
+from mstudio.timeline import FILE as TIMELINE
+from mstudio.timeline import voice_files
+from mstudio.vo import find_sound
+
+STEPS = (
+    ("cast", "Cast"),
+    ("plan", "Plan and budget"),
+    ("shots", "Shots"),
+    ("cut", "Cut"),
+    ("release", "Release"),
+)
+ROOM = 1.3  # a suggested limit, over the estimate, to leave something for a second try
+
+
+def list_series(root: Path = SERIES_DIR) -> list[dict]:
+    """Every series and its episodes. One that has problems is listed with them."""
+    found = []
+    for folder in sorted(p for p in root.iterdir() if (p / "season-01").is_dir()):
+        try:
+            episodes = [
+                {"name": f"{folder.name}/s{f.parent.name[-2:]}{f.name}", "title": e.title}
+                for f, e in check_series(folder.name, root).items()
+            ]
+            found.append({"name": folder.name, "episodes": episodes, "problem": None})
+        except StudioError as e:
+            found.append({"name": folder.name, "episodes": [], "problem": str(e)})
+    return found
+
+
+def show_episode(name: str, media: Media, root: Path = SERIES_DIR) -> dict:
+    """Everything the page needs for one episode."""
+    plan, folder = plan_episode(name, root), episode_dir(name, root)
+    series = name.split("/")[0]
+    cast = read_cast(series, root)
+    try:
+        prices, off = media.prices(), None
+    except MediaError as e:  # everything but paying still works
+        prices, off = None, str(e)
+
+    pictures = _cast(series, plan.episode.number, cast, prices, root)
+    shots = _shots(name, prices, root)
+    cut = _cut(name, folder, prices, root)
+    to_make = [p["price"] for p in pictures if p["state"] in ("ready", "waiting")]
+    whole = estimate_plan(plan, prices).total if prices else None
+    gates = {
+        "refs": _gate(refs_scope(series, root), sum(to_make) if prices else None),
+        "plan": _gate(plan_scope(name, root), whole),
+        "cut": _gate(cut_scope(name, root), None),
+    }
+    done = {
+        "cast": all(p["state"] == "chosen" for p in pictures),
+        "plan": gates["plan"]["state"] == "approved",
+        "shots": all(s["chosen"] for s in shots),
+        "cut": cut["video"] is not None,
+        "release": cut["released"] is not None,
+    }
+    now = next((key for key, _ in STEPS if not done[key]), "release")
+    return {
+        "name": name,
+        "series": series,
+        "title": plan.episode.title,
+        "number": plan.episode.number,
+        "seconds": plan.episode.seconds,
+        "media_off": off,
+        "steps": [
+            {"key": k, "label": label, "done": done[k], "now": k == now} for k, label in STEPS
+        ],
+        "gates": gates,
+        "cast": pictures,
+        "shots": shots,
+        "cut": cut,
+        "takes_each": TAKES,
+    }
+
+
+def _gate(scope: Scope, estimate: float | None) -> dict:
+    """One approval: whether it holds, and the hashes of what is on screen to be approved."""
+    approval = read_approval(scope)
+    state = "none" if approval is None else "approved" if approval.holds else "withdrawn"
+    # A cut's hash is worked out once for each version of the file. It is large.
+    files = {p.name: _print(p) for p in scope.files} if scope.gate == "cut" else hashes(scope)
+    spent = Budget(scope).spent() if scope.spends else 0.0
+    ahead = None if estimate is None else spent + estimate
+    if scope.gate == "plan" and estimate is not None:
+        ahead = max(estimate, spent)  # its estimate is for the whole episode, made or not
+    return {
+        "state": state,
+        "limit": approval.limit_usd if approval else None,
+        "approved_at": approval.approved_at if approval else None,
+        "changed": list(approval.changed) if approval else [],
+        "spent": spent,
+        "estimate": estimate,
+        "suggested": None if ahead is None else max(1, math.ceil(ahead * ROOM)),
+        "files": files,
+    }
+
+
+def _cast(series: str, episode: int, cast: Cast, prices: Prices | None, root: Path) -> list[dict]:
+    gallery, picks = Gallery(root / series), Gallery(root / series).picks()
+    found = []
+    for name in needed(series, episode, cast, root):
+        source = cast.refs.sources.get(name)
+        takes = [t for t in gallery.takes(name) if t.picture]
+        chosen = gallery.chosen(name)
+        if chosen:
+            state = "chosen"
+        elif takes:
+            state = "choose"
+        elif source and not gallery.chosen(source):
+            state = "waiting"
+        else:
+            state = "ready"
+        found.append(
+            {
+                "name": name,
+                "state": state,
+                "source": source,
+                "words": cast.assets.pictures[name].prompt,
+                "sent": prompt_for(name, cast.assets, source),
+                "chosen": picks.get(name, {}).get("take") if chosen else None,
+                "picture": file_url(chosen, root) if chosen else None,
+                "takes": [{"number": t.number, "url": file_url(t.picture, root)} for t in takes],
+                "price": prices.images(TAKES, 1 if source else 0) if prices else 0,
+            }
+        )
+    return found
+
+
+def _shots(name: str, prices: Prices | None, root: Path) -> list[dict]:
+    run = prepare(name, root=root)
+    picks, work = run.reel.picks(), run.work()
+    found = []
+    for shot in run.shots:
+        takes = [
+            {
+                "number": t.number,
+                "url": file_url(t.clip, root) if t.clip else None,
+                "status": t.note.get("status"),
+                "error": t.note.get("error"),
+            }
+            for t in run.reel.takes(shot.id)
+        ]
+        found.append(
+            {
+                "id": shot.id,
+                "seconds": shot.seconds,
+                "words": shot.plan.shot.prompt,
+                "audio": shot.plan.shot.audio,
+                "lines": [list(line) for line in shot.prompt.lines] if shot.prompt else [],
+                "sent": shot.prompt.text if shot.prompt else None,
+                "pictures": list(shot.plan.pictures),
+                "missing": run.missing([shot]),
+                "problems": list(shot.problems),
+                "remarks": work[shot.id].remarks,
+                "planned": shot.plan.takes,
+                "to_render": len(work[shot.id].new) + len(work[shot.id].resume),
+                "to_pay": len(work[shot.id].new),
+                "price": run.price(shot, prices) if prices else 0,
+                "takes": takes,
+                "chosen": picks.get(shot.id, {}).get("take"),
+            }
+        )
+    return found
+
+
+def _cut(name: str, folder: Path, prices: Prices | None, root: Path) -> dict:
+    plan, audio = plan_episode(name, root), folder.parent.parent / "audio"
+    problem, waiting = None, []
+    timeline = folder / TIMELINE
+    if timeline.is_file():
+        try:
+            waiting = without_captions(name, root)
+        except StudioError as e:
+            problem = str(e)
+    voiceover = []
+    for file, shot, words in voice_files(plan):
+        sound = find_sound(folder, file)
+        voiceover.append(
+            {
+                "shot": shot,
+                "words": words,
+                "url": file_url(sound, root) if sound else None,
+                "price": prices.narration(words) if prices else 0,
+            }
+        )
+    music = [
+        {"name": n, "url": file_url(sound, root) if (sound := find_sound(audio, n)) else None}
+        for n in ("theme", "sting")
+    ]
+    out = folder / "out"
+    video, released = out / "cut.mp4", out / f"{name.replace('/', '-')}.mp4"
+    approval = read_approval(cut_scope(name, root))
+    made = video.is_file()
+    sent = made and approval and approval.holds and released.is_file()
+    return {
+        "timeline": timeline.is_file(),
+        "problem": problem,
+        "waiting": waiting,
+        "voiceover": voiceover,
+        "music": music,
+        "by_hand": [o.source for o in plan.episode.overlays if o.needs_person],
+        "video": file_url(video, root) if made else None,
+        "made_at": video.stat().st_mtime if made else None,
+        "length": _length(video, video.stat().st_mtime_ns) if made else None,
+        "old": made
+        and any(
+            p.is_file() and p.stat().st_mtime > video.stat().st_mtime
+            for p in (timeline, folder / "captions.json", folder / "picks.json")
+        ),
+        "released": str(released) if sent and _print(released) == _print(video) else None,
+    }
+
+
+def file_url(path: Path, root: Path) -> str:
+    """Where the page finds a file. Its time is in the address, so a new one is never missed."""
+    return f"/files/{quote(path.relative_to(root).as_posix())}?v={path.stat().st_mtime_ns}"
+
+
+def _print(path: Path) -> str:
+    return (
+        _hash(path, path.stat().st_mtime_ns, path.stat().st_size) if path.is_file() else "missing"
+    )
+
+
+@lru_cache(maxsize=32)
+def _hash(path: Path, *_version: int) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+@lru_cache(maxsize=32)
+def _length(path: Path, _version: int) -> float | None:
+    try:
+        return probe(path).seconds
+    except StudioError:
+        return None

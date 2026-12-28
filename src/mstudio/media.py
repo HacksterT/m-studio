@@ -119,6 +119,14 @@ class Media:
 
     # Free
 
+    def unreachable(self) -> str | None:
+        """Why the service cannot be used just now, or None if it answers."""
+        try:
+            self._send("GET", "/api/narrate/options", httpx.Timeout(3))
+        except MediaError as e:
+            return e.detail
+        return None
+
     def prices(self) -> Prices:
         """Current prices, asked for once by each command."""
         if self._prices is None:

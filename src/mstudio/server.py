@@ -1,0 +1,264 @@
+"""The studio page: the whole workflow in a browser, on this Mac only.
+
+Each button does what the command of the same name does, through the same function, so the
+approvals and limits are the same ones. Slow or paid work runs one job at a time.
+
+It can spend money, so it answers only to this Mac's own address, and only to its own page: a
+request that changes anything needs a header that another site cannot send.
+"""
+
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from mstudio.approvals import cut_scope, hashes, plan_scope, refs_scope, write_approval
+from mstudio.captions import make_captions
+from mstudio.cut import cut
+from mstudio.export import export
+from mstudio.files import write
+from mstudio.media import Media
+from mstudio.page import list_series, show_episode
+from mstudio.problem import StudioError
+from mstudio.refs import make, pick
+from mstudio.series import SERIES_DIR, plan_episode, read_cast, series_dir
+from mstudio.shoot import pick as pick_take
+from mstudio.shoot import prepare, shoot
+from mstudio.timeline import update_timeline
+from mstudio.vo import SOUNDS, find_sound, make_voiceover, set_aside
+
+PORT = 12290
+UI = Path(__file__).resolve().parents[2] / "ui" / "dist"
+HEADER = "x-mstudio"
+SHOWN = {".png", ".jpg", ".webp", ".mp4", *SOUNDS}
+LARGEST_SOUND = 200_000_000
+
+Say = Callable[[str], None]
+
+
+@dataclass
+class Job:
+    """One piece of work, and what it has said so far."""
+
+    kind: str
+    episode: str
+    title: str
+    lines: list[str] = field(default_factory=list)
+    running: bool = True
+    error: str | None = None
+
+
+class Desk:
+    """Runs one job at a time, and keeps the last one to be read."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.job: Job | None = None
+
+    @property
+    def running(self) -> Job | None:
+        return self.job if self.job and self.job.running else None
+
+    def start(self, kind: str, episode: str, title: str, work: Callable[[Say], None]) -> Job:
+        with self._lock:
+            if self.running:
+                raise StudioError(f"still busy: {self.running.title}")
+            job = self.job = Job(kind, episode, title)
+
+        def run() -> None:
+            try:
+                work(lambda line: job.lines.append(line.strip("\n")))
+            except StudioError as e:
+                job.error = str(e)
+            except Exception as e:  # a page that waits for ever would hide it
+                job.error = f"the studio failed: {type(e).__name__}: {e}"
+                raise
+            finally:
+                job.running = False
+
+        # Not a daemon: a paid clip on its way is waited for if the server is asked to stop.
+        threading.Thread(target=run, name=kind).start()
+        return job
+
+
+class Approve(BaseModel):
+    gate: str
+    files: dict[str, str]  # the hashes that were on screen
+    limit: float | None = None
+
+
+class Again(BaseModel):
+    again: list[str] = []
+
+
+class Pick(BaseModel):
+    name: str
+    take: int
+
+
+def create_app(
+    root: Path = SERIES_DIR, media: Callable[[], Media] = Media, ui: Path = UI
+) -> FastAPI:
+    app = FastAPI(title="m-studio", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    desk = Desk()
+
+    @app.middleware("http")
+    async def only_from_the_page(request: Request, call_next):
+        if request.method not in ("GET", "HEAD") and request.headers.get(HEADER) != "page":
+            return JSONResponse({"detail": "only the studio page may do that"}, 403)
+        return await call_next(request)
+
+    @app.exception_handler(StudioError)
+    async def say_why(_: Request, e: StudioError) -> JSONResponse:
+        return JSONResponse({"detail": str(e)}, 400)
+
+    @app.get("/api/series")
+    def series() -> list[dict]:
+        return list_series(root)
+
+    @app.get("/api/media")
+    def media_() -> dict:
+        """Whether media-services answers. Without it everything works but making new things."""
+        service = media()
+        return {"up": (why := service.unreachable()) is None, "url": service.url, "why": why}
+
+    @app.get("/api/job")
+    def job() -> Job | None:
+        return desk.job
+
+    @app.get("/api/episode/{series}/{episode}")
+    def episode_(series: str, episode: str) -> dict:
+        return show_episode(f"{series}/{episode}", media(), root)
+
+    @app.post("/api/episode/{series}/{episode}/approve")
+    def approve(series: str, episode: str, body: Approve) -> dict:
+        """Troy's signature. It holds for exactly the files that were on screen."""
+        name = f"{series}/{episode}"
+        plan_episode(name, root)
+        scopes = {
+            "refs": lambda: refs_scope(series, root),
+            "plan": lambda: plan_scope(name, root),
+            "cut": lambda: cut_scope(name, root),
+        }
+        if body.gate not in scopes:
+            raise StudioError(f"there is no approval called {body.gate}")
+        scope = scopes[body.gate]()
+        if scope.spends == (body.limit is None):
+            raise StudioError("spending needs a limit, and a cut has none")
+        now = hashes(scope)
+        if body.gate == "cut" and "missing" in now.values():
+            raise StudioError("there is no cut to approve")
+        if body.files != now:
+            raise StudioError("it changed since the page showed it. Look at it again")
+        write_approval(scope, body.limit, now)
+        return {"approved": body.gate}
+
+    @app.post("/api/episode/{series}/{episode}/pictures")
+    def pictures(series: str, episode: str, body: Again) -> Job:
+        number = plan_episode(f"{series}/{episode}", root).episode.number
+        again = tuple(dict.fromkeys(body.again))
+        title = f"Making {', '.join(again)}" if again else "Making the pictures"
+        return desk.start(
+            "pictures",
+            f"{series}/{episode}",
+            title,
+            lambda say: make(
+                series, media(), say, episode=None if again else number, again=again, root=root
+            ),
+        )
+
+    @app.post("/api/episode/{series}/{episode}/pick-picture")
+    def pick_picture(series: str, episode: str, body: Pick) -> dict:
+        said: list[str] = []
+        pick(series, body.name, body.take, said.append, root)
+        return {"said": said}
+
+    @app.post("/api/episode/{series}/{episode}/shoot")
+    def shoot_(series: str, episode: str, body: Again) -> Job:
+        name, again = f"{series}/{episode}", tuple(dict.fromkeys(body.again))
+        run = prepare(name, again=again, root=root)
+        title = f"Rendering {', '.join(again)}" if again else "Rendering the shots"
+        return desk.start("shoot", name, title, lambda say: shoot(run, media(), say))
+
+    @app.post("/api/episode/{series}/{episode}/pick-take")
+    def pick_shot(series: str, episode: str, body: Pick) -> dict:
+        if desk.running and desk.running.kind == "voiceover":
+            raise StudioError("the voiceover is being made. Choose again in a moment")
+        said: list[str] = []
+        pick_take(f"{series}/{episode}", body.name, body.take, said.append, root)
+        return {"said": said}
+
+    @app.post("/api/episode/{series}/{episode}/voiceover")
+    def voiceover(series: str, episode: str, body: Again) -> Job:
+        name, again = f"{series}/{episode}", tuple(dict.fromkeys(body.again))
+        return desk.start(
+            "voiceover",
+            name,
+            "Making the voiceover",
+            lambda say: make_voiceover(name, media(), say, again, root),
+        )
+
+    @app.post("/api/episode/{series}/{episode}/cut")
+    def cut_(series: str, episode: str) -> Job:
+        name = f"{series}/{episode}"
+
+        def work(say: Say) -> None:
+            update_timeline(name, say, root)
+            try:
+                make_captions(name, say, root)
+            except StudioError as e:  # a cut without them can still be judged
+                say(f"No new captions: {e}")
+            cut(name, say, root)
+
+        return desk.start("cut", name, "Making the cut", work)
+
+    @app.post("/api/episode/{series}/{episode}/export")
+    def export_(series: str, episode: str) -> dict:
+        return {"file": str(export(f"{series}/{episode}", root))}
+
+    @app.put("/api/series/{series}/music/{name}")
+    async def music(series: str, name: str, suffix: str, request: Request) -> dict:
+        """Put a theme or a sting in the series' audio folder. One it replaces is set aside."""
+        read_cast(series, root)
+        if name not in ("theme", "sting") or suffix.lower() not in SOUNDS:
+            raise StudioError(f"music is a theme or a sting, as one of {', '.join(SOUNDS)}")
+        if int(request.headers.get("content-length") or 0) > LARGEST_SOUND:
+            raise StudioError("that file is too large for a piece of music")
+        data = await request.body()
+        if not data:
+            raise StudioError("that file is empty")
+        folder = series_dir(series, root) / "audio"
+        if old := find_sound(folder, name):
+            set_aside(old)
+        write(folder / f"{name}{suffix.lower()}", data)
+        return {"saved": name}
+
+    @app.get("/files/{path:path}")
+    def file(path: str) -> FileResponse:
+        found = (root / path).resolve()
+        inside = found.is_relative_to(root.resolve()) and found.suffix.lower() in SHOWN
+        if not inside or not found.is_file():
+            return JSONResponse({"detail": "no such file"}, 404)
+        return FileResponse(found)
+
+    if (ui / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=ui, html=True))
+    else:
+
+        @app.get("/")
+        def unbuilt() -> PlainTextResponse:
+            return PlainTextResponse("The page is not built. Run scripts/m-studio-start.sh", 503)
+
+    return app
+
+
+def serve(port: int = PORT) -> None:
+    uvicorn.run(create_app(), host="127.0.0.1", port=port, log_level="warning")
