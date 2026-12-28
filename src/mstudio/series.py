@@ -1,5 +1,6 @@
 """Find a series on disk, check it, and work out what an episode needs."""
 
+import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,8 @@ from mstudio.script import Episode, Shot, check_episode, parse_episode
 
 SERIES_DIR = Path(__file__).resolve().parents[2] / "series"
 NAME = re.compile(r"^([a-z0-9-]+)/s(\d{2})e(\d{2})$")
+
+VOICEOVER = "voiceover"  # its entry in voices.json, beside the characters'
 
 TAKES = 2
 TAKES_WITH_DIALOGUE = 3
@@ -72,6 +75,10 @@ class Cast:
     refs: Refs
 
     @property
+    def characters(self) -> frozenset[str]:
+        return self.assets.characters
+
+    @property
     def pictures(self) -> tuple[str, ...]:
         """Every picture any episode can use, each after the one it is made from."""
         ranges = (r for ranges in self.refs.tags.values() for r in ranges)
@@ -85,6 +92,25 @@ def read_cast(series: str, root: Path = SERIES_DIR) -> Cast:
     if found:
         raise CheckFailed(found)
     return Cast(assets, refs)
+
+
+def read_voices(series: str, cast: Cast, root: Path = SERIES_DIR) -> dict[str, str]:
+    """voices.json: the voice id of each character who has one, and of the voiceover."""
+    path = series_dir(series, root) / "voices.json"
+    if not path.is_file():
+        return {}
+    try:
+        voices = json.loads(path.read_text("utf-8"))
+    except ValueError:
+        voices = None
+    if not isinstance(voices, dict) or not all(isinstance(v, str) for v in voices.values()):
+        raise StudioError(f'{_shown(path, root)}: is not {{"MARA": "<voice id>"}}, by character')
+    unknown = [tag for tag in voices if tag not in cast.characters and tag != VOICEOVER]
+    if unknown:
+        raise StudioError(
+            f"{_shown(path, root)}: {', '.join(unknown)} is not a character in assets.md"
+        )
+    return {tag: voice.strip() for tag, voice in voices.items() if voice.strip()}
 
 
 def check_series(series: str, root: Path = SERIES_DIR) -> dict[Path, Episode]:

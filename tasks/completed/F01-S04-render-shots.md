@@ -1,7 +1,7 @@
 ---
 type: user-story
 feature: F01
-status: draft
+status: completed
 created: 2026-12-28
 priority: high
 ---
@@ -41,26 +41,27 @@ The scripts use names, "Mara", "Joel", and never tags. The prompt has to introdu
 
 ## Acceptance Criteria
 
-- [ ] `mstudio shoot sample/s01e01 --dry-run` prints every shot's full prompt, pictures, voices and price, and sends nothing
-- [ ] The prompt introduces each character with their tags, names each location and prop picture, then gives the script's words unchanged apart from editing notes, then the audio line, then the `[STYLE]` block, plus the flashback block for a shot marked Flashback
-- [ ] An editing note, written `*( ... )*` as in E01-S05's `*(Overlay the note in the edit.)*`, is left out of the prompt wherever it falls, and the script itself is not changed. An asterisk still in the prompt after that stops the shot, naming its line
-- [ ] `--dry-run` shows the prompt exactly as it would be sent, and lists each note it left out
-- [ ] A shot with dialogue gets the voices of the speaking characters in it. A missing voice stops that shot, naming the character. A shot with none asks for no speech
-- [ ] `mstudio shoot sample/s01e01` renders up to the planned takes for each shot, three at a time, and `--shots E01-S02,E01-S06` limits it
-- [ ] `--draft` renders one take per shot at 480p, kept apart from finals
-- [ ] A missing chosen picture stops the command before anything is sent, and lists what is missing
-- [ ] Stopping and running again picks up clips already submitted and never renders or pays for one twice
-- [ ] A clip withheld by moderation is reported with its reason and cost, and is not tried again by itself. One that failed uncharged is tried once more
-- [ ] `mstudio takes` writes an HTML page of every take, playable, beside the script's words
-- [ ] `mstudio pick sample/s01e01 E01-S02 2` records the choice in the episode's `picks.json`, and `status` says which shots still need one
+- [x] `mstudio shoot sample/s01e01 --dry-run` prints every shot's full prompt, pictures, voices and price, and sends nothing
+- [x] The prompt introduces each character with their tags, names each location and prop picture, then gives the script's words unchanged apart from editing notes, then the audio line, then the `[STYLE]` block, plus the flashback block for a shot marked Flashback
+- [x] An editing note, written `*( ... )*` as in E01-S05's `*(Overlay the note in the edit.)*`, is left out of the prompt wherever it falls, and the script itself is not changed. An asterisk still in the prompt after that stops the shot, naming its line
+- [x] `--dry-run` shows the prompt exactly as it would be sent, and lists each note it left out
+- [x] A shot with dialogue gets the voices of the speaking characters in it. A missing voice stops that shot, naming the character. A shot with none asks for no speech
+- [x] `mstudio shoot sample/s01e01` renders up to the planned takes for each shot, three at a time, and `--shots E01-S02,E01-S06` limits it
+- [x] `--draft` renders one take per shot at 480p, kept apart from finals
+- [x] A missing chosen picture stops the command before anything is sent, and lists what is missing
+- [x] Stopping and running again picks up clips already submitted and never renders or pays for one twice
+- [x] A clip withheld by moderation is reported with its reason and cost, and is not tried again by itself. One that failed uncharged is tried once more
+- [x] `mstudio takes` writes an HTML page of every take, playable, beside the script's words
+- [x] `--again E01-S02` renders one more take of a shot, and keeps the others
+- [x] `mstudio pick sample/s01e01 E01-S02 2` records the choice in the episode's `picks.json`, and `status` says which shots still need one
 
 ## Test Plan
 
 ### Automated
 
-- [ ] The exact prompt for E01-S02 (two voices), E01-S05 (no person, and its editing note left out) and E01-S06 (flashback)
-- [ ] A note in the middle of a prompt, with the words on both sides kept and one space between them
-- [ ] Stopping after submit and resuming, moderation, retry once, limit reached half way. Command: `uv run pytest`
+- [x] The exact prompt for E01-S02 (two voices), E01-S05 (no person, and its editing note left out) and E01-S06 (flashback)
+- [x] A note in the middle of a prompt, with the words on both sides kept and one space between them
+- [x] Stopping after submit and resuming, moderation, retry once, limit reached half way. Command: `uv run pytest`
 
 ### Manual (Troy's Mac)
 
@@ -69,21 +70,21 @@ The scripts use names, "Mara", "Joel", and never tags. The prompt has to introdu
 ## Tasks
 
 ### Build
-- [ ] Write the prompt builder as a pure function
-- [ ] Write `voices.json` with empty voices for the sample's characters
-- [ ] Write the take folder: `takes/<shot>/<n>.mp4` and `<n>.json` with request id, prompt and status, written as soon as the request is accepted, then run id and cost when it ends
-- [ ] Write the runner: three at once, polling every 5 seconds
-- [ ] Write the takes page, `pick` and the status lines
+- [x] Write the prompt builder as a pure function
+- [x] Write `voices.json` with empty voices for the sample's characters
+- [x] Write the take folder: `takes/<shot>/<n>.mp4` and `<n>.json` with request id, prompt and status, written as soon as the request is accepted, then run id and cost when it ends
+- [x] Write the runner: three at once, polling every 5 seconds
+- [x] Write the takes page, `pick` and the status lines
 
 ### Branch and pull request
-- [ ] Branch `cursor/f01-s04-render-shots` from `main`, commit there, and open one pull request titled `F01-S04: Render the shots and pick takes` with the checklist below
+- [x] Branch `cursor/f01-s04-render-shots` from `main`, commit there, and open one pull request titled `F01-S04: Render the shots and pick takes` with the checklist below
 
 ## PR checklist
 
-- [ ] Each acceptance criterion mapped to the test that proves it
-- [ ] How to verify: `uv sync && uv run pytest && uv run ruff check src tests`
-- [ ] Screenshot of the takes page with placeholder clips
-- [ ] Mac-only follow-up: None
+- [x] Each acceptance criterion mapped to the test that proves it
+- [x] How to verify: `uv sync && uv run pytest && uv run ruff check src tests`
+- [x] Screenshot of the takes page with placeholder clips
+- [x] Mac-only follow-up: None
 
 ## Files likely touched
 
@@ -98,6 +99,12 @@ Editing notes are for whoever finishes the cut. Sent to the video model, one tha
 media-services gives a clip's `run_id` with its finished status, not when it accepts the request. Write the `request_id` at once and add the `run_id` when the clip ends.
 
 Use `Media.submit_clip` and `Media.clip_status`. The second settles the cost when a clip ends, so nothing else has to.
+
+`spend.jsonl` decides what is paid for, since `takes/` is not in git. A take in it with no file here is asked for again by its request id, which is free.
+
+After one take of a shot is withheld, the rest of that shot is held too, since the same words would only be billed again. New words, or `--again`, release it.
+
+The speaker of a line is worked out from the script: whoever is named first in its sentence, or in the nearest sentence before that names anyone. The dry run shows who has each line.
 
 Upload each picture once per run and reuse its `file_id`.
 

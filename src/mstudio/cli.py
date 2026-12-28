@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from functools import partial
 from pathlib import Path
 
 from mstudio.approvals import (
@@ -16,8 +17,17 @@ from mstudio.approvals import (
 from mstudio.media import VIDEO_RESOLUTION, Media, MediaOff, Prices, estimate_plan
 from mstudio.problem import StudioError
 from mstudio.refs import TAKES, Gallery, make, needed, pick
-from mstudio.series import SERIES_DIR, Plan, check_series, plan_episode, read_cast
-from mstudio.sheet import write_refs_sheet
+from mstudio.series import (
+    SERIES_DIR,
+    Plan,
+    check_series,
+    episode_dir,
+    plan_episode,
+    read_cast,
+)
+from mstudio.sheet import write_refs_sheet, write_takes_page
+from mstudio.shoot import Reel, Shoot, prepare, shoot
+from mstudio.shoot import pick as pick_take
 from mstudio.spend import Budget, dollars
 
 
@@ -35,6 +45,7 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
     status = commands.add_parser("status", help="show approvals, what is spent and what is left")
     status.add_argument("name", help="such as sample/s01e01, or sample for its cast pictures")
     _refs_commands(commands.add_parser("refs", help="make and choose a series' cast pictures"))
+    _shoot_commands(commands)
     args = parser.parse_args(argv)
 
     media = media or Media()
@@ -52,15 +63,102 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
             return run_approve(args.name, args.gate, args.budget, root, media)
         elif args.command == "refs":
             run_refs(args, root, media)
+        elif args.command == "shoot":
+            run_shoot(args, root, media)
+        elif args.command == "takes":
+            print(write_takes_page(args.episode, root))
+        elif args.command == "pick":
+            pick_take(args.episode, args.shot, args.take, print, root)
         elif "/" in args.name:
             print(show_status(plan_scope(args.name, root)))
+            print(show_shots(args.name, root))
         else:
             print(show_status(refs_scope(args.name, root)))
             print(show_cast(args.name, root))
     except StudioError as e:
         print(e, file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("\nStopped. Run it again to carry on. What was sent is found again.", file=sys.stderr)
+        return 130
     return 0
+
+
+def _shoot_commands(commands: argparse._SubParsersAction) -> None:
+    shoot_ = commands.add_parser("shoot", help="pay for the takes an episode still needs")
+    shoot_.add_argument("episode", help="such as sample/s01e01")
+    which = shoot_.add_mutually_exclusive_group()
+    which.add_argument("--shots", default="", help="only these, such as E01-S02,E01-S06")
+    which.add_argument("--again", action="append", metavar="SHOT", help="one more take of this one")
+    shoot_.add_argument("--draft", action="store_true", help="one take of each shot at 480p")
+    shoot_.add_argument("--dry-run", action="store_true", help="show what would be sent, for free")
+    takes = commands.add_parser("takes", help="write a page showing every take")
+    takes.add_argument("episode")
+    pick_ = commands.add_parser("pick", help="choose the take a shot uses")
+    pick_.add_argument("episode")
+    pick_.add_argument("shot", help="such as E01-S02")
+    pick_.add_argument("take", type=int, help="its number on the page")
+
+
+def run_shoot(args: argparse.Namespace, root: Path, media: Media) -> None:
+    only = tuple(dict.fromkeys(filter(None, (s.strip() for s in args.shots.split(",")))))
+    again = tuple(dict.fromkeys(args.again or ()))
+    run = prepare(args.episode, only=only, again=again, draft=args.draft, root=root)
+    if not args.dry_run:
+        shoot(run, media, partial(print, flush=True))  # it is watched for minutes, or logged
+        return
+    try:
+        print(show_shoot(run, media.prices()))
+    except MediaOff as e:
+        print(show_shoot(run))
+        print(f"\nNo prices: {e}", file=sys.stderr)
+
+
+def show_shoot(run: Shoot, prices: Prices | None = None) -> str:
+    """Every shot as it would be sent. The prompt is not indented, so it is exact."""
+    out, total, takes = [], 0.0, 0
+    works = run.work()
+    for shot in run.shots:
+        work = works[shot.id]
+        head = f"{shot.id}  {shot.plan.shot.seconds:g}s  {len(work.new)} to render"
+        takes += len(work.new)
+        if prices:
+            each = run.price(shot, prices)
+            total += each * len(work.new)
+            head += f" at {dollars(each)} each"
+        out.append(head)
+        out += [f"  Cannot be sent yet  {problem}" for problem in shot.problems]
+        out += [f"  {remark}" for remark in work.remarks]
+        if prompt := shot.prompt:
+            waiting = run.missing([shot])
+            out += [
+                f"  <IMAGE_{i}>  {name}{', not chosen yet' if name in waiting else ''}"
+                for i, name in enumerate(prompt.pictures)
+            ]
+            out += [
+                f"  <AUDIO_{i}>  {tag}, {voice or 'no voice yet'}"
+                for i, (tag, voice) in enumerate(zip(prompt.speakers, shot.voices, strict=True))
+            ]
+            out += [f'  {tag} says  "{words}"' for tag, words in prompt.lines]
+            out += [f"  Left out  {note}" for note in prompt.notes]
+            out += ["", prompt.text]
+        out.append("")
+    out.append(f"{takes} to render at {run.resolution}. Nothing was sent.")
+    if prices:
+        out[-1] = f"{takes} to render at {run.resolution}, {dollars(total)}. Nothing was sent."
+    return "\n".join(out)
+
+
+def show_shots(episode: str, root: Path) -> str:
+    """Which shots have a take chosen."""
+    plan, reel = plan_episode(episode, root), Reel(episode_dir(episode, root))
+    picks = reel.picks()
+    waiting = [p.shot.id for p in plan.shots if p.shot.id not in picks]
+    out = ["", f"Takes chosen  {len(plan.shots) - len(waiting)} of {len(plan.shots)} shots"]
+    for shot in waiting:
+        here = sum(1 for t in reel.takes(shot) if t.clip)
+        out.append(f"  {shot:<8}  {f'{here} to choose from' if here else 'no takes yet'}")
+    return "\n".join(out)
 
 
 def _refs_commands(refs: argparse.ArgumentParser) -> None:

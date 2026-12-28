@@ -1,7 +1,7 @@
 ---
 type: user-story
 feature: F01
-status: active
+status: completed
 created: 2026-12-28
 priority: high
 ---
