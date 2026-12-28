@@ -7,5 +7,12 @@
   "JOEL-40": [{"episodes": [1, 2], "pictures": ["JOEL-40-front", "JOEL-40-full"]}],
   "KITCHEN": [{"episodes": [1, 2], "pictures": ["KITCHEN"]}],
   "PORCH": [{"episodes": [1, 2], "pictures": ["PORCH"]}],
-  "ENVELOPE": [{"episodes": [1, 2], "pictures": ["ENVELOPE"]}]
+  "ENVELOPE": [{"episodes": [1, 2], "pictures": ["ENVELOPE"]}],
+  "from": {
+    "MARA-34": "MARA-front",
+    "MARA-full-coat": "MARA-front",
+    "MARA-full-dress": "MARA-front",
+    "YOUNG-MARA-front": "MARA-front",
+    "JOEL-40-full": "JOEL-40-front"
+  }
 }

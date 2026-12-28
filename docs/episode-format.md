@@ -30,8 +30,12 @@ The sections are `Script`, `Shots`, `VO`, `Overlays`, `Verse card` (or `Verse ca
 {"MARA": [
   {"episodes": [1, 1], "pictures": ["MARA-front", "MARA-34", "MARA-full-coat"]},
   {"episodes": [2, 2], "pictures": ["MARA-front", "MARA-34", "MARA-full-dress"]}
-]}
+ ],
+ "from": {"MARA-34": "MARA-front", "MARA-full-coat": "MARA-front", "MARA-full-dress": "MARA-front"}
+}
 ```
+
+`from` says which picture another is made from. A character's prompt that says "same", as in "Same woman, three-quarter view", must be in it, since alone it would make a stranger.
 
 Ranges include both ends. A tag has at most three pictures in an episode, since more blurs a likeness. Episode numbers here do not say which season, so a second season needs that added first.
 

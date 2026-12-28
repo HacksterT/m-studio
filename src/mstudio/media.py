@@ -153,6 +153,12 @@ class Media:
             budget.settle(entry.id, status, cost)
         return answer
 
+    def download(self, url: str) -> bytes:
+        """A finished file, by the url the service gave for it."""
+        if not url.startswith("/"):
+            raise MediaError(f"{url} is not a file of media-services")
+        return self._exchange("GET", url, FREE_TIMEOUT).content
+
     # Paid
 
     def generate_images(
@@ -256,14 +262,20 @@ class Media:
         return self._send(method, path, FREE_TIMEOUT, **kwargs)
 
     def _upload(self, path: str, file: Path) -> str:
-        kind = "image/png" if file.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
-        with file.open("rb") as f:
-            answer = self._free("POST", path, files={"file": (file.name, f, kind)})
+        data = file.read_bytes()
+        kind = "image/" + picture_suffix(data).replace(".jpg", ".jpeg").removeprefix(".")
+        answer = self._free("POST", path, files={"file": (file.name, data, kind)})
         if not answer.get("file_id"):
             raise MediaError(f"media-services took {file.name} and gave no file_id")
         return answer["file_id"]
 
     def _send(self, method: str, path: str, timeout: httpx.Timeout, **kwargs) -> dict:
+        answer = _json(self._exchange(method, path, timeout, **kwargs))
+        if not isinstance(answer, dict):
+            raise LostAnswer("media-services gave an answer this repo cannot read")
+        return answer
+
+    def _exchange(self, method: str, path: str, timeout: httpx.Timeout, **kwargs) -> httpx.Response:
         try:
             response = self._http.request(method, path, timeout=timeout, **kwargs)
         except (httpx.ConnectError, httpx.ConnectTimeout):
@@ -273,18 +285,30 @@ class Media:
             ) from None
         except httpx.TransportError as e:
             raise LostAnswer(f"no answer from media-services ({type(e).__name__})") from None
-        try:
-            answer = response.json()
-        except ValueError:
-            answer = None
         if not response.is_success:
-            raise MediaError(_detail(answer, response.status_code), response.status_code)
-        if not isinstance(answer, dict):
-            raise LostAnswer("media-services gave an answer this repo cannot read")
-        return answer
+            raise MediaError(_detail(_json(response), response.status_code), response.status_code)
+        return response
 
 
 _KEPT = "It may have been charged, so it still counts at its estimate, and is not sent again"
+
+
+def picture_suffix(data: bytes) -> str:
+    """A picture's extension by its contents, whatever its name says."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    raise MediaError("a file that should be a picture is not a PNG, JPEG or WebP")
+
+
+def _json(response: httpx.Response) -> object:
+    try:
+        return response.json()
+    except ValueError:
+        return None
 
 
 def _detail(answer: object, status: int) -> str:

@@ -4,7 +4,15 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from mstudio.assets import Assets, Refs, check_refs, parse_assets, parse_refs, pictures_for
+from mstudio.assets import (
+    Assets,
+    Refs,
+    check_refs,
+    parse_assets,
+    parse_refs,
+    pictures_for,
+    with_sources,
+)
 from mstudio.problem import ParseError, Problem, StudioError
 from mstudio.script import Episode, Shot, check_episode, parse_episode
 
@@ -56,13 +64,27 @@ def series_dir(series: str, root: Path = SERIES_DIR) -> Path:
     return folder
 
 
-def series_pictures(series: str, root: Path = SERIES_DIR) -> tuple[str, ...]:
-    """Every picture refs.json uses, once each. Refuses if the assets have problems."""
+@dataclass(frozen=True)
+class Cast:
+    """A series' pictures: their prompts, and which are used where."""
+
+    assets: Assets
+    refs: Refs
+
+    @property
+    def pictures(self) -> tuple[str, ...]:
+        """Every picture any episode can use, each after the one it is made from."""
+        ranges = (r for ranges in self.refs.tags.values() for r in ranges)
+        return with_sources(self.refs, (p for r in ranges for p in r.pictures))
+
+
+def read_cast(series: str, root: Path = SERIES_DIR) -> Cast:
+    """Refuses if the assets have problems."""
     found: list[str] = []
-    _, refs = _read_assets(series_dir(series, root), root, found)
+    assets, refs = _read_assets(series_dir(series, root), root, found)
     if found:
         raise CheckFailed(found)
-    return tuple(dict.fromkeys(p for ranges in refs.values() for r in ranges for p in r.pictures))
+    return Cast(assets, refs)
 
 
 def check_series(series: str, root: Path = SERIES_DIR) -> dict[Path, Episode]:
@@ -134,7 +156,7 @@ def _read_episode(
                 problems.append(
                     Problem(shot.line, f"{shot.id} uses {tag}, which assets.md does not define")
                 )
-            elif refs is not None and tag not in refs:
+            elif refs is not None and tag not in refs.tags:
                 problems.append(
                     Problem(shot.line, f"{shot.id} uses {tag}, which is missing from refs.json")
                 )
