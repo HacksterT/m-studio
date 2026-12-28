@@ -28,6 +28,7 @@ The commands stay. The page calls the same functions, so the approvals, limits a
 | F02-S02 | Edit the cut on the page | Must-Have | Done |
 | F02-S03 | Hear voices and choose them | Must-Have | Done |
 | F02-S04 | One thing to do at a time | Must-Have | Done |
+| F02-S05 | Work through the shots in order | Must-Have | Done |
 
 Each story's file is beside this one.
 

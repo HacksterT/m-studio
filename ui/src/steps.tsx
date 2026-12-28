@@ -1,7 +1,7 @@
 import { type ReactNode, useRef, useState } from "react";
 import { count, dollars, type Person, type Picture, type Shot } from "./api";
 import { Editor, type EditorHandle } from "./edit";
-import { lacks, toChoose, tryFirst } from "./next";
+import { lacks, shotNow } from "./next";
 import { BudgetGate, End, GoOn, Pay, Turns, useStudio, Viewer } from "./parts";
 import { Voices } from "./voices";
 
@@ -342,91 +342,66 @@ export function Shots() {
   const { episode, doing } = useStudio();
   const { shots } = episode;
   const gate = episode.gates.plan;
-  const [open, setOpen] = useState<string | null>(null);
-  const chosen = shots.filter((s) => s.chosen !== null);
-  const choose = toChoose(shots, doing);
-  const making = doing === "shoot";
-  const first = making ? undefined : tryFirst(shots);
-  const later = shots.filter((s) => s.chosen === null && !choose.includes(s) && s !== first);
-  const current = choose.find((s) => s.id === open) ?? choose[0];
+  const [turned, setTurned] = useState<Record<string, boolean>>({}); // opened or closed by hand
+  const now = shotNow(shots, doing)?.id;
+  const chosen = shots.filter((s) => s.chosen !== null).length;
   const owed = shots.reduce((sum, s) => sum + s.price * s.to_pay, 0);
   const left = shots.reduce((sum, s) => sum + s.to_render, 0);
-  const missing = [...new Set(shots.flatMap((s) => s.missing))];
-  const planned = shots.reduce((sum, s) => sum + s.planned, 0);
-  const done = chosen.length === shots.length;
-  const untried = !shots.some((s) => s.takes.some((t) => t.url));
+  const missing = shots.some((s) => s.missing.length > 0);
+  const done = chosen === shots.length;
   return (
     <>
       <p className="lead">
-        This episode has {count(shots.length, "shot")}. The plan is {count(planned, "take")} in all, a few of
-        each shot, so you can choose the best one. Test one take first: it counts toward the {planned}, and if
-        a face is wrong you find out before paying for the rest.
+        Work down the list: render one take, watch it, and use it or pay for another. Using one opens the next
+        shot. Any shot can be opened at any time.
       </p>
-      {gate.state === "approved" && (
+      {gate.state === "approved" ? (
         <BudgetGate which="plan" covers="It covers the script, assets.md and refs.json as they are now.">
           <p>The limit for this episode's shots and voiceover.</p>
         </BudgetGate>
+      ) : (
+        <p className="note">Approve the episode's budget in Plan and budget before rendering.</p>
       )}
       <section className="part" id="shots">
         <header>
           <h2>Shots</h2>
           <span>
             {done ? "✓ " : ""}
-            {chosen.length} of {shots.length} have a take chosen
+            {chosen} of {shots.length} have a take chosen
           </span>
         </header>
-        <Finished what="shots finished" items={chosen}>
-          {chosen.map((shot) => (
-            <ShotRow key={shot.id} shot={shot} />
-          ))}
-        </Finished>
-        {current && (
-          <div id="choose" className="now-choosing">
-            <Turns ids={choose.map((s) => s.id)} open={current.id} onOpen={setOpen} />
-            <ShotRow key={current.id} shot={current} />
-          </div>
-        )}
-        {first && (
-          <div id="try" className="now-choosing">
-            <h3>Test this one first</h3>
-            <ShotRow shot={first} />
-          </div>
-        )}
-        {later.length > 0 && (
-          <div className="later">
-            <h3>{making ? "Being rendered, and still to render" : first ? "The other shots" : "Not rendered yet"}</h3>
-            <ol className="list">
-              {later.map((shot) => (
-                <ShotRow key={shot.id} shot={shot} />
-              ))}
-            </ol>
-          </div>
-        )}
+        <ol className="list">
+          {shots.map((shot) => {
+            const open = turned[shot.id] ?? shot.id === now;
+            return (
+              <ShotRow
+                key={shot.id}
+                shot={shot}
+                now={shot.id === now}
+                open={open}
+                onTurn={() => setTurned({ ...turned, [shot.id]: !open })}
+              />
+            );
+          })}
+        </ol>
       </section>
       <End
         say={
           done
             ? "Every shot has a take."
-            : making
-              ? "Shots are being rendered. This can be left to run."
+            : doing === "shoot"
+              ? "This can be left to run."
               : left > 0
-                ? `${count(left, "take")} still to render, for the shots that have none chosen.`
+                ? `Or render everything left at once: ${count(left, "take")}, for the shots with none chosen.`
                 : "Everything planned is rendered. Choose a take for each shot above."
         }
       >
-        {left > 0 ? (
-          <Pay
-            main
-            price={owed}
-            gate={gate}
-            action="shoot"
-            blocked={missing.length > 0 ? "Choose the cast first" : untried ? "Test one shot first" : null}
-          >
-            Render the rest
+        {left > 0 && (
+          <Pay price={owed} gate={gate} action="shoot" blocked={missing ? "Choose the cast first" : null}>
+            Render all the rest
           </Pay>
-        ) : (
-          <GoOn to="cut" ready={done} />
         )}
+        <GoOn to="cut" ready={done} />
       </End>
     </>
   );
@@ -438,17 +413,30 @@ const ENDED: Record<string, string> = {
   pending: "Still rendering",
 };
 
-function ShotRow({ shot }: { shot: Shot }) {
+function standing(shot: Shot): [string, string] {
+  if (shot.chosen !== null) return [`✓ Take ${shot.chosen} chosen`, "chosen"];
+  if (shot.takes.some((t) => t.status === "pending" && !t.url)) return ["Rendering", ""];
+  if (shot.takes.some((t) => t.url && !t.old)) return ["Choose a take", "choose"];
+  return [shot.takes.some((t) => t.url) ? "Script changed, render again" : "Not rendered yet", ""];
+}
+
+function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: boolean; onTurn: () => void }) {
   const { episode, act, busy, doing } = useStudio();
   const held = busy && (doing !== "shoot" || shot.chosen !== null);
+  const [state, tone] = standing(shot);
+  const head = (
+    <button type="button" className="turn" aria-expanded={open} onClick={onTurn}>
+      <strong>{shot.id}</strong>
+      <span className={`tag ${tone}`}>{state}</span>
+      <span className="soft">{shot.seconds} seconds</span>
+      {!open && <span className="soft gist">{shot.words}</span>}
+    </button>
+  );
+  const box = { className: `item${now ? " now" : ""}`, id: now ? "now" : undefined };
+  if (!open) return <li {...box}>{head}</li>;
   return (
-    <li className="item">
-      <header>
-        <h3>{shot.id}</h3>
-        <span className="soft">
-          {shot.seconds} seconds, {count(shot.planned, "take")} planned
-        </span>
-      </header>
+    <li {...box}>
+      {head}
       <p className="soft">{shot.words}</p>
       <Lines shot={shot} />
       {[...shot.problems, ...shot.remarks].map((p) => (
@@ -476,6 +464,7 @@ function ShotRow({ shot }: { shot: Shot }) {
                   onUse={(n) => act("pick-take", { name: shot.id, take: n })}
                 />
               )}
+              {take.old && take.url && <p className="soft">Made before the script changed</p>}
             </li>
           ))}
         </ol>
@@ -494,7 +483,7 @@ function ShotRow({ shot }: { shot: Shot }) {
                 : null
           }
         >
-          {shot.takes.length ? "Pay for one more take" : "Try one take"}
+          {shot.takes.length ? "Pay for one more take" : "Render one take"}
         </Pay>
         {shot.sent && <Sent text={shot.sent} />}
       </div>

@@ -56,47 +56,28 @@ function plan(e: Episode): Next | null {
   return { say: "Read through the shots, then approve a budget at the end.", at: "budget" };
 }
 
-/** The shot that shows most for one take: the most faces, then speech, then the lowest price. */
-export function tryFirst(shots: Shot[]): Shot | undefined {
-  if (shots.some((s) => s.takes.some((t) => t.url))) return undefined;
-  const faces = (s: Shot) => s.pictures.filter((p) => p.endsWith("-front")).length;
-  const speaks = (s: Shot) => (s.lines.length > 0 ? 1 : 0);
-  return shots
-    .filter((s) => s.problems.length === 0 && s.missing.length === 0)
-    .sort((a, b) => faces(b) - faces(a) || speaks(b) - speaks(a) || a.price - b.price)[0];
-}
-
 /** Shots with takes to choose from, once all of a shot's takes are here. */
 export const toChoose = (shots: Shot[], doing: string | null) =>
   shots.filter(
-    (s) => s.chosen === null && s.takes.some((t) => t.url) && (doing !== "shoot" || s.to_render === 0),
+    (s) => s.chosen === null && s.takes.some((t) => t.url && !t.old) && (doing !== "shoot" || s.to_render === 0),
   );
 
+/** The shot to work on: the first with no take chosen, or while rendering, the first that can be chosen from. */
+export const shotNow = (shots: Shot[], doing: string | null): Shot | undefined =>
+  (doing === "shoot" ? toChoose(shots, doing)[0] : undefined) ?? shots.find((s) => s.chosen === null);
+
 function shots(e: Episode, doing: string | null): Next | null {
-  const left = e.shots.reduce((n, s) => n + s.to_render, 0);
-  const seen = e.shots.some((s) => s.takes.some((t) => t.url));
-  const choose = toChoose(e.shots, doing);
-  const broken = e.shots.find((s) => s.chosen === null && s.problems.length > 0);
-  if (broken) return { say: `${broken.id} cannot be rendered as it is written. It says why.`, at: "shots" };
-  if (doing === "shoot" && choose.length === 0) return wait("the shots are rendered");
-  if (!seen) {
-    if (e.media_off) return connect;
-    const first = tryFirst(e.shots);
-    if (!first) return { say: "No shot can be rendered yet. Each one says why.", at: "shots" };
-    return { say: `Test one shot before the rest: press “Try one take” on ${first.id}.`, at: "try" };
+  const shot = shotNow(e.shots, doing);
+  if (!shot) return null;
+  const ready = toChoose(e.shots, doing).includes(shot);
+  if (doing === "shoot" && !ready) return wait("it renders");
+  if (shot.problems.length > 0) return { say: `${shot.id} cannot be rendered as it is written. It says why.`, at: "now" };
+  if (ready) return { say: `${shot.id}: watch it, then press “Use this”, or pay for one more take.`, at: "now" };
+  if (e.media_off) return connect;
+  if (shot.takes.some((t) => t.url)) {
+    return { say: `${shot.id}: its script has changed since it was rendered. Pay for one more take.`, at: "now" };
   }
-  if (left > 0 && doing !== "shoot") {
-    if (e.media_off) return connect;
-    return { say: "Watch your test. If the faces and voices are right, render the rest with the button at the end.", at: "choose" };
-  }
-  const first = choose[0];
-  if (first) {
-    const more = choose.length > 1 ? ` ${choose.length - 1} more to choose after it.` : "";
-    return { say: `Choose a take for ${first.id}.${more}`, at: "choose" };
-  }
-  const lost = e.shots.find((s) => s.chosen === null);
-  if (lost) return { say: `${lost.id} has no take to use. Render one more of it.`, at: "shots" };
-  return null;
+  return { say: `${shot.id}: render one take.`, at: "now" };
 }
 
 /** What the cut still lacks, in the order it is asked for. */
