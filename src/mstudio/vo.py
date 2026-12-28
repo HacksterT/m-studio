@@ -102,13 +102,14 @@ def make_voiceover(
         entry = {"run_id": answer.get("run_id"), "url": answer["url"]}
         write_picks(folder, picks | {name: entry | {"voice": voice, "text": words}})
         if here:
-            _set_aside(here)
+            set_aside(here)
         write(folder / f"{name}.mp3", media.download(answer["url"]))
         cost = answer.get("cost_usd")
         say(f"{shot}  made, {'cost not known' if cost is None else dollars(cost)}")
 
 
-def _set_aside(sound: Path) -> None:
+def set_aside(sound: Path) -> None:
+    """Move a sound that is being replaced into earlier/, beside it."""
     folder = sound.parent / "earlier"
     folder.mkdir(exist_ok=True)
     n = 1 + sum(1 for _ in folder.glob(f"{sound.stem}.*"))

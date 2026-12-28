@@ -4,13 +4,13 @@ The goal is a studio that makes microdramas nearly by itself, with Troy reviewin
 
 | | What | When |
 |---|---|---|
-| **F01** | Episode pipeline: script to finished cut, from the command line | Now. Ends with a first real episode |
-| **F02** | Review studio: a page for watching a cut and pointing at what to change, and for both gates | After Episode 1. Its stories come from what was awkward |
+| **F01** | Episode pipeline: script to finished cut, from the command line | Built. Ends with a first real episode |
+| **F02** | Review studio: a page that follows an episode through every step, with both gates | Now, so Episode 1 is made with it. Editing the cut on the page comes after |
 | **F03** | Unattended runs: approve a plan, come back to a finished cut | After two or three episodes hold up. Needs automatic checks of likeness, spoken words and stray text |
 | **F04** | Writing room: a concept becomes a bible, a season and scripts in the format here, for Troy to edit | Before the second series |
 | **F05** | Delivery into the app an episode is made for | When there is somewhere to put them |
 
-Only F01 has stories. The others are named so F01 leaves room for them, not so it builds toward them early.
+Only F01 and F02 have stories. The others are named so there is room for them, not so it builds toward them early.
 
 ## The two gates
 

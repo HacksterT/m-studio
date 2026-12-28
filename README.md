@@ -36,8 +36,9 @@ docs/
   roadmap.md                          what comes after the first episode
   decisions/                          why the stack and boundaries are what they are
 tasks/                                PRDs: backlog/, active, completed/
-src/mstudio/  tests/                  the mstudio command
-scripts/                              start and stop what the studio needs running
+src/mstudio/  tests/                  the mstudio command, and the page's server
+ui/                                   the studio page
+scripts/                              start and stop the studio page
 fonts/                                every font words are drawn with, and its licence
 ```
 
@@ -45,7 +46,7 @@ A new season is a `season-02/` folder. A new series is a new folder under `serie
 
 ## Status
 
-The studio can read a script, check it, price it, hold an approved budget, make the cast pictures, render the shots, join them into a video with voiceover, music, notes, captions and cards, and hand over the cut Troy approves. It has not made a real episode yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
+The studio can read a script, check it, price it, hold an approved budget, make the cast pictures, render the shots, join them into a video with voiceover, music, notes, captions and cards, and hand over the cut Troy approves, on a page or by command. It has not made a real episode yet. The plan is [F01](tasks/F01-episode-pipeline.md), the steps themselves, and [F02](tasks/F02-review-studio.md), the page.
 
 ```bash
 uv sync
@@ -55,9 +56,22 @@ uv run mstudio status sample/s01e01    # what is approved, spent and left
 uv run pytest                          # offline, and needs only the sample
 ```
 
-Prices come from media-services, which has to be running for them. `scripts/m-studio-start.sh` starts it if it is not, and `scripts/m-studio-stop.sh` stops it unless a render could be lost. Both look for it beside this repo, or in `MEDIA_SERVICES_DIR`. Set `MSTUDIO_MEDIA_URL` if it is not at `http://127.0.0.1:8410`.
+Prices come from media-services, which has to be running for them. Set `MSTUDIO_MEDIA_URL` if it is not at `http://127.0.0.1:8410`.
 
 Only Troy approves spending: `mstudio approve sample/s01e01 plan --budget 30` for an episode, or `mstudio approve sample refs --budget 6` for a series' cast pictures. The limit is a total, so it includes what is already spent. Changing the script, `assets.md` or `refs.json` withdraws the approval. A request whose real cost is not known counts at its estimate.
+
+## The studio page
+
+```bash
+scripts/m-studio-start.sh     # builds it, starts it and opens http://127.0.0.1:12290
+scripts/m-studio-stop.sh
+```
+
+It follows an episode through five steps: cast, plan and budget, shots, cut, release. Each button does what the matching command below does, so the page and the commands can be mixed. Buttons that spend show their price and stay off until Troy approves a limit on the page or with `mstudio approve`.
+
+The button at the top says whether media-services is connected. The scripts never start or stop it. Without it the page works, apart from making new pictures, clips and voiceover. Starting or stopping leaves a studio alone while it is busy with a job.
+
+Only this Mac can open it. The rest of this file is the same work from the command line.
 
 ## Making the cast
 
