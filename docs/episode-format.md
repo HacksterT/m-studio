@@ -14,5 +14,24 @@ Each episode has five parts:
 
 ## Format the tooling reads
 
-One folder per episode, `series/<series>/season-NN/eNN/`, with the script in `script.md`. The first line is `# Episode N: Title`. Each shot is a line `**ENN-SNN** · <seconds>s · Refs: TAG, TAG · Audio: ...` followed by its prompt paragraph; every `Refs` tag must be a character, location or prop defined in the series' `assets.md` (`tools/episodes.test.mjs` checks this until F01-S01 replaces it).
+One folder per episode, `series/<series>/season-NN/eNN/`, with the script in `script.md`. The first line is `# Episode N: Title`. Each shot is a line `**ENN-SNN** · <seconds>s · Refs: TAG, TAG · Audio: ...` followed by its prompt paragraph; every `Refs` tag must be a character, location or prop defined in the series' `assets.md` and have an entry in its `refs.json`. `mstudio check <series>` checks all of this and names the file and line of anything wrong.
+
+A shot has dialogue when its audio line says `dialogue`, and not `no dialogue`.
+
+Under `## VO`, each line is `- S05: "words"`. Under `## Overlays`, the simple form is `- S05: *words*` or `- S05, how it looks: *words*`. Anything else there, such as a nested list or a note after the words, is kept as written and listed by `mstudio plan` as needing a person.
+
+The sections are `Script`, `Shots`, `VO`, `Overlays`, `Verse card` (or `Verse cards`) and `Series end card`. Any other heading is an error, so a misspelled one cannot hide what is under it.
+
+## Which pictures a shot gets
+
+`series/<series>/refs.json` says which pictures from `assets.md` each tag attaches, by episode, because clothes change:
+
+```json
+{"MARA": [
+  {"episodes": [1, 1], "pictures": ["MARA-front", "MARA-34", "MARA-full-coat"]},
+  {"episodes": [2, 2], "pictures": ["MARA-front", "MARA-34", "MARA-full-dress"]}
+]}
+```
+
+Ranges include both ends. A tag has at most three pictures in an episode, since more blurs a likeness. Episode numbers here do not say which season, so a second season needs that added first.
 
