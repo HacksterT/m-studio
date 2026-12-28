@@ -119,12 +119,13 @@ def whole_cast(web) -> None:
 
 def test_from_the_cast_to_every_take_chosen(web, fake, root):
     whole_cast(web)
+    assert now(web) == "cast"  # nobody has a voice yet
+    voices = root / "sample/voices.json"
+    voices.write_text(json.dumps({"MARA": "iris", "JOEL-40": "rex", "voiceover": "leo"}))
     assert now(web) == "plan"
     assert approve(web, "plan", 20).status_code == 200
     assert now(web) == "shots"
 
-    voices = root / "sample/voices.json"
-    voices.write_text(json.dumps({"MARA": "iris", "JOEL-40": "rex", "voiceover": "leo"}))
     do(web, "shoot", again=["E01-S01"])
     first = show(web)["shots"][0]
     assert [t["number"] for t in first["takes"]] == [1]

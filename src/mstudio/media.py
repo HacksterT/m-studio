@@ -143,6 +143,13 @@ class Media:
                 raise MediaError("media-services gave prices this repo cannot read") from None
         return self._prices
 
+    def voices(self) -> list[dict]:
+        """Every voice there is. Clips take only those that are not custom."""
+        found = self._free("GET", "/api/narrate/voices").get("voices")
+        if not isinstance(found, list) or not all(v.get("voice_id") for v in found):
+            raise MediaError("media-services gave voices this repo cannot read")
+        return found
+
     def upload_picture(self, path: Path) -> str:
         """Send a picture to build other pictures from. Returns its file_id."""
         return self._upload("/api/imagine/upload", path)

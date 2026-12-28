@@ -46,7 +46,7 @@ A new season is a `season-02/` folder. A new series is a new folder under `serie
 
 ## Status
 
-The studio can read a script, check it, price it, hold an approved budget, make the cast pictures, render the shots, join them into a video with voiceover, music, notes, captions and cards, and hand over the cut Troy approves, on a page or by command. It has not made a real episode yet. The plan is [F01](tasks/F01-episode-pipeline.md), the steps themselves, and [F02](tasks/F02-review-studio.md), the page.
+The studio can read a script, check it, price it, hold an approved budget, make the cast pictures, render the shots, join them into a video with voiceover, music, notes, captions and cards, and hand over the cut Troy approves, on a page or by command. It has not made a real episode yet. The plan is [F01](tasks/F01-episode-pipeline.md), the steps themselves, and [F02](tasks/completed/F02-review-studio.md), the page.
 
 ```bash
 uv sync
@@ -70,6 +70,8 @@ scripts/m-studio-stop.sh
 It follows an episode through five steps: cast, plan and budget, shots, cut, release. Each button does what the matching command below does, so the page and the commands can be mixed. Buttons that spend show their price and stay off until Troy approves a limit on the page or with `mstudio approve`.
 
 The button at the top says whether media-services is connected. The scripts never start or stop it. Without it the page works, apart from making new pictures, clips and voiceover. Starting or stopping leaves a studio alone while it is busy with a job.
+
+The Cast step also lets each voice be heard saying a line from the episode before it is chosen. Clips take only media-services' built-in voices, and the voiceover can use a custom one.
 
 The Cut step has an editor for everything in `timeline.json`: trims, order, words placed by dragging, voiceover, music and cards. It saves as you go, and lists what would stop the cut. The words are drawn by FFmpeg, so they look as they will in the finished file.
 

@@ -113,5 +113,13 @@ class FakeMedia:
                     }
                 ],
             },
+            "/api/narrate/voices": {
+                "voices": [
+                    {"voice_id": "own1", "name": "Mine", "gender": "male", "custom": True},
+                    {"voice_id": "iris", "name": "Iris", "gender": "female", "custom": False},
+                    {"voice_id": "leo", "name": "Leo", "gender": "male", "custom": False},
+                    {"voice_id": "rex", "name": "Rex", "gender": "male", "custom": False},
+                ]
+            },
             "/api/narrate/options": {"usd_per_million_chars": 15.0},
         }[path]

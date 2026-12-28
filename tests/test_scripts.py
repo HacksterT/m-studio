@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -51,6 +52,10 @@ def run(tmp_path):
             capture_output=True,
             text=True,
         )
+        for _ in range(100):  # it is started in the background, and may not have spoken yet
+            if "is up" not in done.stdout or "SERVED" in log.read_text():
+                break
+            time.sleep(0.02)
         stopped = False
         if victim:
             try:

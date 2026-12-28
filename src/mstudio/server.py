@@ -37,6 +37,7 @@ from mstudio.shoot import pick as pick_take
 from mstudio.shoot import prepare, shoot
 from mstudio.timeline import update_timeline
 from mstudio.vo import SOUNDS, find_sound, make_voiceover, set_aside
+from mstudio.voices import audition, choose_voice, open_voices
 
 PORT = 12290
 UI = Path(__file__).resolve().parents[2] / "ui" / "dist"
@@ -105,6 +106,11 @@ class Again(BaseModel):
 class Pick(BaseModel):
     name: str
     take: int
+
+
+class PickVoice(BaseModel):
+    name: str
+    voice: str
 
 
 class Edit(BaseModel):
@@ -193,6 +199,23 @@ def create_app(
         said: list[str] = []
         pick(series, body.name, body.take, said.append, root)
         return {"said": said}
+
+    @app.get("/api/episode/{series}/{episode}/voices")
+    def voices(series: str, episode: str) -> dict:
+        return open_voices(f"{series}/{episode}", media(), root)
+
+    @app.post("/api/episode/{series}/{episode}/audition")
+    def audition_(series: str, episode: str, body: PickVoice) -> Job:
+        name = f"{series}/{episode}"
+        title = f"Reading {body.name}'s line"
+        return desk.start(
+            "audition", name, title, lambda _: audition(name, body.name, body.voice, media(), root)
+        )
+
+    @app.post("/api/episode/{series}/{episode}/pick-voice")
+    def pick_voice(series: str, episode: str, body: PickVoice) -> dict:
+        choose_voice(f"{series}/{episode}", body.name, body.voice, media(), root)
+        return {"voice": body.voice}
 
     @app.post("/api/episode/{series}/{episode}/shoot")
     def shoot_(series: str, episode: str, body: Again) -> Job:
