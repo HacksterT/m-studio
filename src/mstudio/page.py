@@ -218,10 +218,9 @@ def _cut(name: str, folder: Path, prices: Prices | None, root: Path) -> dict:
         "waiting": waiting,
         "voiceover": voiceover,
         "music": music,
-        "by_hand": [o.source for o in plan.episode.overlays if o.needs_person],
         "video": file_url(video, root) if made else None,
         "made_at": video.stat().st_mtime if made else None,
-        "length": _length(video, video.stat().st_mtime_ns) if made else None,
+        "length": length_of(video) if made else None,
         "old": made
         and any(
             p.is_file() and p.stat().st_mtime > video.stat().st_mtime
@@ -247,7 +246,12 @@ def _hash(path: Path, *_version: int) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-@lru_cache(maxsize=32)
+def length_of(path: Path) -> float | None:
+    """A clip's or sound's length in seconds, if it can be read."""
+    return _length(path, path.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=256)
 def _length(path: Path, _version: int) -> float | None:
     try:
         return probe(path).seconds

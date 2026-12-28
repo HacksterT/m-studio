@@ -5,6 +5,8 @@ import { dollars, type Episode, type Gate } from "./api";
 export interface Studio {
   episode: Episode;
   busy: boolean;
+  /** The cut is being made, so what it is made from cannot change. */
+  cutting: boolean;
   /** Post to this episode and show the result. True if it worked. */
   act: (action: string, body?: unknown) => Promise<boolean>;
   upload: (name: string, file: File) => Promise<boolean>;

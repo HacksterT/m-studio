@@ -126,6 +126,7 @@ export function App() {
     return {
       episode,
       busy,
+      cutting: busy && job?.kind === "cut",
       act: (action: string, body?: unknown) =>
         doing(() => post(`/api/episode/${episode.name}/${action}`, body)),
       upload: (what: string, file: File) => {
@@ -135,7 +136,7 @@ export function App() {
         );
       },
     };
-  }, [episode, busy, load]);
+  }, [episode, busy, job?.kind, load]);
 
   const here = route.step && route.step in STEP ? route.step : episode?.steps.find((s) => s.now)?.key;
   const Step = here && STEP[here];

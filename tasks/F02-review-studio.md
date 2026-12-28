@@ -16,7 +16,7 @@ priority: high
 
 ## Context
 
-This was planned for after the first real episode. Troy asked for it before starting one, so it comes first and F01-S07 is made with it.
+This was planned for after the first real episode. Troy asked for the whole studio before starting one, so all of it comes first and F01-S07 waits for it.
 
 The commands stay. The page calls the same functions, so the approvals, limits and files are the same, and either can be used at any time.
 
@@ -25,10 +25,10 @@ The commands stay. The page calls the same functions, so the approvals, limits a
 | ID | Title | Priority | Status |
 |----|-------|----------|--------|
 | F02-S01 | Follow an episode on one page, from cast to release | Must-Have | Done |
-| F02-S02 | Edit the cut on the page | Should-Have | Backlog |
-| F02-S03 | Hear voices and choose them | Nice-to-Have | Backlog |
+| F02-S02 | Edit the cut on the page | Must-Have | Done |
+| F02-S03 | Hear voices and choose them | Must-Have | Backlog |
 
-A finished story's file is in `tasks/completed/`. S02 and S03 get their files when the first real episode has shown what they need.
+A finished story's file is in `tasks/completed/`.
 
 ## Agent handoff
 
@@ -53,7 +53,7 @@ Each story file is the whole prompt for one cloud-agent pull request. It carries
 
 ## Open Design Decisions
 
-- **How much of the timeline S02 should edit.** Placing notes by hand is certain. Trimming shots and moving music wait to be asked for.
+None.
 
 ## Premortem
 
