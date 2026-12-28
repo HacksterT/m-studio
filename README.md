@@ -26,6 +26,7 @@ series/<series>/
     script.md                         script, shots, voiceover, overlays, verse card
     approvals.json  spend.jsonl       what Troy approved, and every paid request
     picks.json                        which take each shot uses
+    timeline.json                     how the takes, voiceover and music become one video
     takes/  vo/  out/                 renders and the finished cut
 docs/
   episode-format.md                   how script.md is laid out
@@ -40,7 +41,7 @@ A new season is a `season-02/` folder. A new series is a new folder under `serie
 
 ## Status
 
-The studio can read a script, check it, price it, hold an approved budget, make the cast pictures and render the shots. It cannot join them into an episode yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
+The studio can read a script, check it, price it, hold an approved budget, make the cast pictures, render the shots and join them into a video with voiceover and music. It cannot add text yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
 
 ```bash
 uv sync
@@ -81,3 +82,19 @@ uv run mstudio shoot sample/s01e01 --again E01-S02  # one more take, keeping the
 `voices.json` gives each speaking character a preset voice id from media-services, as `{"MARA": "iris", "voiceover": ""}`. A shot whose speaker has none is not sent.
 
 Stop it at any time and run it again. It finds the clips it already sent and pays for nothing twice, in a fresh checkout too. A clip withheld by moderation is billed, so the rest of that shot is held until its words change or `--again` asks for it.
+
+## Making the cut
+
+```bash
+uv run mstudio vo sample/s01e01                   # voiceover lines that have no file. Paid, under a cent
+uv run mstudio timeline sample/s01e01             # writes timeline.json, or puts new picks into it
+uv run mstudio cut sample/s01e01                  # joins it all into out/cut.mp4. Free
+```
+
+Music is found by name in the series' `audio/` folder: `theme` and `sting`, in any common sound format.
+
+A voiceover file already in the episode's `vo/` always wins, so a line recorded or made anywhere else only has to be put there as `vo/E01-S05.wav` or `.mp3`. Otherwise `vo` makes it with the `voiceover` voice in `voices.json`, which can be any voice media-services lists, a cloned one included. `--again E01-S05` makes a new reading and keeps the old one in `vo/earlier/`.
+
+`timeline.json` is meant to be edited. Move a shot by moving its line. `start` and `end` trim a take, in seconds. `gain_db` makes something louder or quieter. Every time inside a shot counts from that shot's start, so nothing else needs changing. Running `timeline` again only puts in newly chosen takes.
+
+The cut is 1080x1920 at 24 frames a second and -14 LUFS. A clip of another shape is cropped to fill the frame. Voiceover lowers whatever is under it, and a line that runs past the end of its shot is refused rather than cut off. FFmpeg comes from Homebrew's `ffmpeg-full`, or the folder in `MSTUDIO_FFMPEG_DIR`.

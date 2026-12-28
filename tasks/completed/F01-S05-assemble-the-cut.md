@@ -1,7 +1,7 @@
 ---
 type: user-story
 feature: F01
-status: draft
+status: completed
 created: 2026-12-28
 priority: high
 ---
@@ -45,24 +45,24 @@ Music is made in Suno by Troy and put in `series/<series>/audio/`: such as `them
 
 ## Acceptance Criteria
 
-- [ ] `mstudio timeline sample/s01e01` writes a timeline with the shots in script order, each with its chosen take, its voiceover, and default music: the theme under voiceover and the last 15 seconds, and the sting on the final cut
-- [ ] Every time inside a shot counts from that shot's start. Reordering two shots needs no other edit
-- [ ] Running `timeline` again after a new pick changes only that take and keeps every hand edit
-- [ ] `mstudio cut` makes a 1080x1920, 24 frames a second, H.264 file with 48 kHz stereo AAC
-- [ ] Clips with mixed sizes, rates and no sound join with picture and sound in step to the end
-- [ ] Voiceover lowers the clip and music beneath it, and there is no click at any cut
-- [ ] Final loudness is about -14 LUFS with no clipping
-- [ ] The finished length matches the timeline to within a tenth of a second, or the command fails and says so
-- [ ] A missing pick, clip or music file is named before FFmpeg starts
-- [ ] Every file it reads stays unchanged
+- [x] `mstudio timeline sample/s01e01` writes a timeline with the shots in script order, each with its chosen take, its voiceover, and default music: the theme under voiceover and the last 15 seconds, and the sting on the final cut
+- [x] Every time inside a shot counts from that shot's start. Reordering two shots needs no other edit
+- [x] Running `timeline` again after a new pick changes only that take and keeps every hand edit
+- [x] `mstudio cut` makes a 1080x1920, 24 frames a second, H.264 file with 48 kHz stereo AAC
+- [x] Clips with mixed sizes, rates and no sound join with picture and sound in step to the end
+- [x] Voiceover lowers the clip and music beneath it, and there is no click at any cut
+- [x] Final loudness is about -14 LUFS with no clipping
+- [x] The finished length matches the timeline to within a tenth of a second, or the command fails and says so
+- [x] A missing pick, clip or music file is named before FFmpeg starts
+- [x] Every file it reads stays unchanged
 
 ## Test Plan
 
 ### Automated
 
-- [ ] Clips made by FFmpeg in the three known shapes, joined, then probed for size, rate, streams and length
-- [ ] Tones used to check that voiceover lowers the music and that sound stays in step at the last shot
-- [ ] Reorder, trim and re-pick on the timeline alone. Command: `uv run pytest`. Tests needing FFmpeg skip without it
+- [x] Clips made by FFmpeg in the three known shapes, joined, then probed for size, rate, streams and length
+- [x] Tones used to check that voiceover lowers the music and that sound stays in step at the last shot
+- [x] Reorder, trim and re-pick on the timeline alone. Command: `uv run pytest`. Tests needing FFmpeg skip without it
 
 ### Manual (Troy's Mac)
 
@@ -71,23 +71,23 @@ Music is made in Suno by Troy and put in `series/<series>/audio/`: such as `them
 ## Tasks
 
 ### Build
-- [ ] Define the timeline as dataclasses, with a check that explains what is wrong
-- [ ] Write `timeline`: create, and merge picks into an edited one
-- [ ] Write `vo`
-- [ ] Convert each clip to one format in a cache keyed by its contents and trim, adding silence where there is no sound
-- [ ] Join pictures, then mix sound: clips with 40 ms fades at each cut, voiceover, music, sting, loudness
-- [ ] Check the result's length and streams
-- [ ] Add `timeline`, `vo` and `cut` to the command
+- [x] Define the timeline as dataclasses, with a check that explains what is wrong
+- [x] Write `timeline`: create, and merge picks into an edited one
+- [x] Write `vo`
+- [x] Convert each clip to one format in a cache keyed by its contents and trim, adding silence where there is no sound
+- [x] Join pictures, then mix sound: clips with 40 ms fades at each cut, voiceover, music, sting, loudness
+- [x] Check the result's length and streams
+- [x] Add `timeline`, `vo` and `cut` to the command
 
 ### Branch and pull request
-- [ ] Branch `cursor/f01-s05-assemble-the-cut` from `main`, commit there, and open one pull request titled `F01-S05: Assemble the cut` with the checklist below
+- [x] Branch `cursor/f01-s05-assemble-the-cut` from `main`, commit there, and open one pull request titled `F01-S05: Assemble the cut` with the checklist below
 
 ## PR checklist
 
-- [ ] Each acceptance criterion mapped to the test that proves it
-- [ ] How to verify: `uv sync && uv run pytest && uv run ruff check src tests`
-- [ ] Screenshots: none, no visible page
-- [ ] Mac-only follow-up: None
+- [x] Each acceptance criterion mapped to the test that proves it
+- [x] How to verify: `uv sync && uv run pytest && uv run ruff check src tests`
+- [x] Screenshots: none, no visible page
+- [x] Mac-only follow-up: None
 
 ## Files likely touched
 
@@ -113,6 +113,12 @@ Shape of the timeline:
 ```
 
 `start` and `end` trim the take. `null` means its end.
+
+Sound files are named without an extension (`theme`, `vo/E01-S05`), so a WAV can replace an MP3 with no edit. Music may also have `at`, seconds into its first shot, since the last 15 seconds rarely start on a cut.
+
+Running `timeline` again never puts back a shot or line that is missing from it, because it may have been taken out by hand. It says so instead.
+
+Lengths are counted in frames, and a frame is 2,000 samples, so sound cannot drift from the picture.
 
 Voiceover longer than its shot is an error that says by how much, not something to cut off.
 
