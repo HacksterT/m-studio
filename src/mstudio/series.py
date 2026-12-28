@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from mstudio.assets import Assets, Refs, check_refs, parse_assets, parse_refs, pictures_for
-from mstudio.problem import ParseError, Problem
+from mstudio.problem import ParseError, Problem, StudioError
 from mstudio.script import Episode, Shot, check_episode, parse_episode
 
 SERIES_DIR = Path(__file__).resolve().parents[2] / "series"
@@ -13,10 +13,6 @@ NAME = re.compile(r"^([a-z0-9-]+)/s(\d{2})e(\d{2})$")
 
 TAKES = 2
 TAKES_WITH_DIALOGUE = 3
-
-
-class StudioError(Exception):
-    """Something is wrong, said in words to be shown as they are."""
 
 
 class CheckFailed(StudioError):
@@ -52,11 +48,26 @@ def episode_dir(name: str, root: Path = SERIES_DIR) -> Path:
     return folder
 
 
-def check_series(series: str, root: Path = SERIES_DIR) -> dict[Path, Episode]:
-    """Every episode by its folder, or CheckFailed with everything wrong in the series."""
+def series_dir(series: str, root: Path = SERIES_DIR) -> Path:
+    """The folder of a series named like sample."""
     folder = root / series
     if not re.fullmatch(r"[a-z0-9-]+", series) or not folder.is_dir():
         raise StudioError(f"there is no series called {series}")
+    return folder
+
+
+def series_pictures(series: str, root: Path = SERIES_DIR) -> tuple[str, ...]:
+    """Every picture refs.json uses, once each. Refuses if the assets have problems."""
+    found: list[str] = []
+    _, refs = _read_assets(series_dir(series, root), root, found)
+    if found:
+        raise CheckFailed(found)
+    return tuple(dict.fromkeys(p for ranges in refs.values() for r in ranges for p in r.pictures))
+
+
+def check_series(series: str, root: Path = SERIES_DIR) -> dict[Path, Episode]:
+    """Every episode by its folder, or CheckFailed with everything wrong in the series."""
+    folder = series_dir(series, root)
     seasons = sorted(p for p in folder.glob("season-*") if p.is_dir())
     folders = [e for season in seasons for e in sorted(season.glob("e[0-9]*")) if e.is_dir()]
     if not folders:

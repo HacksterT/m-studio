@@ -9,6 +9,10 @@ class Problem:
     message: str
 
 
+class StudioError(Exception):
+    """Something is wrong, said in words to be shown as they are."""
+
+
 class ParseError(Exception):
     """A file could not be read. Carries every problem found, not only the first."""
 
