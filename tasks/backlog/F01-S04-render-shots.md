@@ -42,7 +42,9 @@ The scripts use names, "Mara", "Joel", and never tags. The prompt has to introdu
 ## Acceptance Criteria
 
 - [ ] `mstudio shoot sample/s01e01 --dry-run` prints every shot's full prompt, pictures, voices and price, and sends nothing
-- [ ] The prompt introduces each character with their tags, names each location and prop picture, then gives the script's words unchanged, then the audio line, then the `[STYLE]` block, plus the flashback block for a shot marked Flashback
+- [ ] The prompt introduces each character with their tags, names each location and prop picture, then gives the script's words unchanged apart from editing notes, then the audio line, then the `[STYLE]` block, plus the flashback block for a shot marked Flashback
+- [ ] An editing note, written `*( ... )*` as in E01-S05's `*(Overlay the note in the edit.)*`, is left out of the prompt wherever it falls, and the script itself is not changed. An asterisk still in the prompt after that stops the shot, naming its line
+- [ ] `--dry-run` shows the prompt exactly as it would be sent, and lists each note it left out
 - [ ] A shot with dialogue gets the voices of the speaking characters in it. A missing voice stops that shot, naming the character. A shot with none asks for no speech
 - [ ] `mstudio shoot sample/s01e01` renders up to the planned takes for each shot, three at a time, and `--shots E01-S02,E01-S06` limits it
 - [ ] `--draft` renders one take per shot at 480p, kept apart from finals
@@ -56,7 +58,8 @@ The scripts use names, "Mara", "Joel", and never tags. The prompt has to introdu
 
 ### Automated
 
-- [ ] The exact prompt for E01-S02 (two voices), E01-S05 (no person) and E01-S06 (flashback)
+- [ ] The exact prompt for E01-S02 (two voices), E01-S05 (no person, and its editing note left out) and E01-S06 (flashback)
+- [ ] A note in the middle of a prompt, with the words on both sides kept and one space between them
 - [ ] Stopping after submit and resuming, moderation, retry once, limit reached half way. Command: `uv run pytest`
 
 ### Manual (Troy's Mac)
@@ -68,7 +71,7 @@ The scripts use names, "Mara", "Joel", and never tags. The prompt has to introdu
 ### Build
 - [ ] Write the prompt builder as a pure function
 - [ ] Write `voices.json` with empty voices for the sample's characters
-- [ ] Write the take folder: `takes/<shot>/<n>.mp4` and `<n>.json` with request id, run id, prompt, cost and status, written as soon as the request is accepted
+- [ ] Write the take folder: `takes/<shot>/<n>.mp4` and `<n>.json` with request id, prompt and status, written as soon as the request is accepted, then run id and cost when it ends
 - [ ] Write the runner: three at once, polling every 5 seconds
 - [ ] Write the takes page, `pick` and the status lines
 
@@ -89,6 +92,12 @@ The scripts use names, "Mara", "Joel", and never tags. The prompt has to introdu
 - `series/sample/voices.json`: new
 
 ## Technical Notes
+
+Editing notes are for whoever finishes the cut. Sent to the video model, one that says "overlay the note" invites it to draw text, which this studio never wants.
+
+media-services gives a clip's `run_id` with its finished status, not when it accepts the request. Write the `request_id` at once and add the `run_id` when the clip ends.
+
+Use `Media.submit_clip` and `Media.clip_status`. The second settles the cost when a clip ends, so nothing else has to.
 
 Upload each picture once per run and reuse its `file_id`.
 

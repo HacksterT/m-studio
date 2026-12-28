@@ -1,7 +1,10 @@
 import shutil
 from pathlib import Path
 
+import httpx
 import pytest
+
+from fake_media import FakeMedia
 
 SAMPLE = Path(__file__).resolve().parents[1] / "series" / "sample"
 
@@ -24,3 +27,30 @@ def edit(root: Path):
         path.write_text(text.replace(old, new), "utf-8")
 
     return replace
+
+
+@pytest.fixture(autouse=True)
+def offline(monkeypatch):
+    """No test may reach a real service. One is often running on this Mac, and it charges."""
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a test tried to use the network")
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", refuse)
+
+
+@pytest.fixture
+def fake() -> FakeMedia:
+    return FakeMedia()
+
+
+@pytest.fixture
+def terminal(monkeypatch):
+    """Sit someone at a terminal who types this when asked."""
+
+    def sit(typed: str) -> None:
+        monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+        monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+        monkeypatch.setattr("builtins.input", lambda prompt: typed)
+
+    return sit

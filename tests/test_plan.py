@@ -58,9 +58,13 @@ floating card.
 @pytest.mark.parametrize(
     ("name", "expected"), [("sample/s01e01", EPISODE_1), ("sample/s01e02", EPISODE_2)]
 )
-def test_the_plan_as_printed(root, capsys, name, expected):
-    assert main(["plan", name], root) == 0
-    assert capsys.readouterr().out == expected
+def test_the_plan_as_printed_without_prices(root, capsys, fake, name, expected):
+    fake.off = True
+    assert main(["plan", name], root, fake.media()) == 0
+    out, err = capsys.readouterr()
+    assert out == expected
+    assert "media-services is not running" in err
+    assert "media-services-start.sh" in err
 
 
 def test_the_last_shot_of_episode_1_has_no_dialogue(root):

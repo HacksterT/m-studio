@@ -12,6 +12,10 @@
 /series/sample/season-*/*/vo/
 /series/sample/season-*/*/out/
 
+# A real series keeps these in its own repo. The sample's are nobody's history.
+/series/sample/**/approvals.json
+/series/sample/**/spend.jsonl
+
 .env
 .venv/
 __pycache__/

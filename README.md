@@ -22,6 +22,7 @@ series/<series>/
   refs/  audio/                       chosen reference pictures, music
   season-01/e01/
     script.md                         script, shots, voiceover, overlays, verse card
+    approvals.json  spend.jsonl       what Troy approved, and every paid request
     takes/  vo/  out/                 renders and the finished cut
 docs/
   episode-format.md                   how script.md is laid out
@@ -36,11 +37,16 @@ A new season is a `season-02/` folder. A new series is a new folder under `serie
 
 ## Status
 
-The studio can read a script, check it and plan an episode. It cannot render yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
+The studio can read a script, check it, price it and hold an approved budget. It cannot render yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
 
 ```bash
 uv sync
 uv run mstudio check sample            # check every script in a series
-uv run mstudio plan sample/s01e01      # an episode's shots, pictures, takes and overlays
+uv run mstudio plan sample/s01e01      # an episode's shots, pictures, takes, overlays and cost
+uv run mstudio status sample/s01e01    # what is approved, spent and left
 uv run pytest                          # offline, and needs only the sample
 ```
+
+Prices come from media-services, which has to be running for them. Set `MSTUDIO_MEDIA_URL` if it is not at `http://127.0.0.1:8410`.
+
+Only Troy approves spending: `mstudio approve sample/s01e01 plan --budget 30` for an episode, or `mstudio approve sample refs --budget 6` for a series' cast pictures. The limit is a total, so it includes what is already spent. Changing the script, `assets.md` or `refs.json` withdraws the approval. A request whose real cost is not known counts at its estimate.
