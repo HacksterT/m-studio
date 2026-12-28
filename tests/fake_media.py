@@ -29,12 +29,26 @@ class FakeMedia:
         self.picture = PNG  # what every finished picture's file holds
         self.gone: set[str] = set()  # urls whose files have been deleted
         self.during = None  # called while a paid request is being answered
+        self.endings: list[tuple[str, dict]] = []  # how the next clips end. After these, done
+        self.in_flight: list[int] = []  # how many clips were rendering each time some ended
 
     def media(self) -> Media:
         return Media(url="http://fake", transport=httpx.MockTransport(self._answer))
 
     def finish(self, request_id: str, status: str, **fields) -> None:
         self.clips[request_id] = {"request_id": request_id, "status": status, **fields}
+
+    def finish_all(self, *_) -> None:
+        """Every clip in flight ends. Stands in for the wait between two looks."""
+        waiting = [i for i, clip in self.clips.items() if clip["status"] == "pending"]
+        self.in_flight.append(len(waiting))
+        for i in waiting:
+            status, fields = self.endings.pop(0) if self.endings else ("done", {})
+            if status == "done":
+                run = f"run-{i}"
+                fields = {"url": f"/media/videos/{run}/video.mp4", "run_id": run} | fields
+                fields = {"cost_usd": 0.5} | fields
+            self.finish(i, status, **fields)
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         if self.off:

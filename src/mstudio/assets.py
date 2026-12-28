@@ -32,6 +32,10 @@ class Assets:
     style: str
     flashback: str | None
 
+    @property
+    def characters(self) -> frozenset[str]:
+        return frozenset(p.character for p in self.pictures.values() if p.character)
+
 
 @dataclass(frozen=True)
 class PictureRange:

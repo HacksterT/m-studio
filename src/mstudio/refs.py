@@ -10,13 +10,13 @@ A picture made from another waits until that one is chosen, so a cast is made in
 """
 
 import json
-import shutil
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from mstudio.approvals import refs_scope, require_approval
 from mstudio.assets import Assets, with_sources
+from mstudio.files import read_picks, write, write_json, write_picks
 from mstudio.media import Media, MediaError, picture_suffix
 from mstudio.problem import StudioError
 from mstudio.series import SERIES_DIR, Cast, plan_episode, read_cast, series_dir
@@ -57,17 +57,13 @@ class Gallery:
         return any(t.picture for t in self.takes(name))
 
     def picks(self) -> dict[str, dict]:
-        path = self.folder / "picks.json"
-        try:
-            return json.loads(path.read_text("utf-8")) if path.is_file() else {}
-        except ValueError:
-            raise StudioError(f"{path} is damaged. Restore it from the series' own repo") from None
+        return read_picks(self.folder)
 
     def choose(self, name: str, data: bytes) -> None:
         """Put a picture in place as the chosen one, in place of any other."""
         old = self.chosen(name)
         new = self.refs / f"{name}{picture_suffix(data)}"
-        _write(new, data)
+        write(new, data)
         if old and old != new:
             old.unlink()
 
@@ -177,7 +173,7 @@ def pick(series: str, name: str, number: int, say: Say, root: Path = SERIES_DIR)
     note = json.loads(take.note.read_text("utf-8"))
     picks[name] = {"take": number, "run_id": note["run_id"], "url": note["url"]}
     gallery.choose(name, data)
-    _write_json(gallery.folder / "picks.json", dict(sorted(picks.items())))
+    write_picks(gallery.folder, picks)
     say(f"{name} is take {number}")
     if before is not None and before != data:
         made = [n for n, s in cast.refs.sources.items() if s == name and gallery.takes(n)]
@@ -216,7 +212,7 @@ class _Maker:
                 "from": source,
                 "cost_usd": None if cost is None else round(cost / len(images), 6),
             }
-            _write_json(self.gallery.refs / "takes" / name / f"{n}.json", note)
+            write_json(self.gallery.refs / "takes" / name / f"{n}.json", note)
         self.collect(name)
         price = "cost not known" if cost is None else dollars(cost)
         self.say(f"{name}  {len(images)} takes, {price}")
@@ -234,7 +230,7 @@ class _Maker:
                     raise
                 self.say(f"{name}  take {take.number} is gone in media-services")
                 continue
-            _write(take.note.with_suffix(picture_suffix(data)), data)
+            write(take.note.with_suffix(picture_suffix(data)), data)
 
     def restore(self, name: str) -> None:
         """Fetch back a choice whose file is gone, as in a fresh checkout. Never pays for it."""
@@ -270,15 +266,3 @@ def _known(name: str, cast: Cast) -> None:
 
 def _picture(folder: Path, stem: str) -> Path | None:
     return next((p for s in SUFFIXES if (p := folder / f"{stem}{s}").is_file()), None)
-
-
-def _write(path: Path, data: bytes) -> None:
-    """Whole or not at all, so a stop half way cannot leave half a picture."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    draft = path.with_name(f"{path.name}.part")
-    draft.write_bytes(data)
-    shutil.move(draft, path)
-
-
-def _write_json(path: Path, data: dict) -> None:
-    _write(path, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode())

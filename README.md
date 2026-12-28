@@ -21,9 +21,11 @@ series/<series>/
   production.md  marketing.md         how it is made, how it is released
   refs/  audio/                       chosen reference pictures and their takes, music
   picks.json                          which take of each picture was chosen
+  voices.json                         each speaking character's voice, and the voiceover's
   season-01/e01/
     script.md                         script, shots, voiceover, overlays, verse card
     approvals.json  spend.jsonl       what Troy approved, and every paid request
+    picks.json                        which take each shot uses
     takes/  vo/  out/                 renders and the finished cut
 docs/
   episode-format.md                   how script.md is laid out
@@ -38,7 +40,7 @@ A new season is a `season-02/` folder. A new series is a new folder under `serie
 
 ## Status
 
-The studio can read a script, check it, price it, hold an approved budget and make the cast pictures. It cannot render shots yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
+The studio can read a script, check it, price it, hold an approved budget, make the cast pictures and render the shots. It cannot join them into an episode yet. The plan is [F01](tasks/F01-episode-pipeline.md), which takes a script to a finished episode.
 
 ```bash
 uv sync
@@ -62,3 +64,20 @@ uv run mstudio refs make sample --again MARA-front  # four more, keeping the old
 ```
 
 It goes in rounds, because a picture made from another waits until that one is chosen: make, look, pick, make again. Running `make` again never pays for what is already here. In a fresh checkout it fetches the chosen pictures back from media-services for free.
+
+## Rendering the shots
+
+```bash
+uv run mstudio shoot sample/s01e01 --dry-run      # every prompt as it would be sent, and its price. Free
+uv run mstudio shoot sample/s01e01 --draft        # one take of each shot at 480p. Paid
+uv run mstudio shoot sample/s01e01                # every planned take still needed, at 720p. Paid
+uv run mstudio takes sample/s01e01                # writes a page to play every take
+uv run mstudio pick sample/s01e01 E01-S02 2       # choose one
+uv run mstudio shoot sample/s01e01 --again E01-S02  # one more take, keeping the others. Paid
+```
+
+`--shots E01-S02,E01-S06` limits any `shoot` to those. Read the dry run first: it shows who the studio thinks says each line, and which notes it left out.
+
+`voices.json` gives each speaking character a preset voice id from media-services, as `{"MARA": "iris", "voiceover": ""}`. A shot whose speaker has none is not sent.
+
+Stop it at any time and run it again. It finds the clips it already sent and pays for nothing twice, in a fresh checkout too. A clip withheld by moderation is billed, so the rest of that shot is held until its words change or `--again` asks for it.
