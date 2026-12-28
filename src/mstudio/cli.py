@@ -14,6 +14,7 @@ from mstudio.approvals import (
     refs_scope,
     write_approval,
 )
+from mstudio.cut import cut
 from mstudio.media import VIDEO_RESOLUTION, Media, MediaOff, Prices, estimate_plan
 from mstudio.problem import StudioError
 from mstudio.refs import TAKES, Gallery, make, needed, pick
@@ -29,6 +30,8 @@ from mstudio.sheet import write_refs_sheet, write_takes_page
 from mstudio.shoot import Reel, Shoot, prepare, shoot
 from mstudio.shoot import pick as pick_take
 from mstudio.spend import Budget, dollars
+from mstudio.timeline import update_timeline
+from mstudio.vo import make_voiceover
 
 
 def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | None = None) -> int:
@@ -46,6 +49,13 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
     status.add_argument("name", help="such as sample/s01e01, or sample for its cast pictures")
     _refs_commands(commands.add_parser("refs", help="make and choose a series' cast pictures"))
     _shoot_commands(commands)
+    timeline = commands.add_parser("timeline", help="write an episode's timeline, or update it")
+    timeline.add_argument("episode", help="such as sample/s01e01")
+    vo = commands.add_parser("vo", help="pay for the voiceover lines that have no file")
+    vo.add_argument("episode")
+    vo.add_argument("--again", action="append", metavar="SHOT", help="a new reading of this one")
+    cut_ = commands.add_parser("cut", help="join the takes, voiceover and music into one video")
+    cut_.add_argument("episode")
     args = parser.parse_args(argv)
 
     media = media or Media()
@@ -69,6 +79,12 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
             print(write_takes_page(args.episode, root))
         elif args.command == "pick":
             pick_take(args.episode, args.shot, args.take, print, root)
+        elif args.command == "timeline":
+            update_timeline(args.episode, print, root)
+        elif args.command == "vo":
+            make_voiceover(args.episode, media, print, tuple(args.again or ()), root)
+        elif args.command == "cut":
+            print(cut(args.episode, print, root))
         elif "/" in args.name:
             print(show_status(plan_scope(args.name, root)))
             print(show_shots(args.name, root))

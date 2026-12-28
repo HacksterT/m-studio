@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "shots": [
+    {"id": "E01-S01", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [], "overlays": []},
+    {"id": "E01-S02", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [], "overlays": []},
+    {"id": "E01-S03", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [], "overlays": []},
+    {"id": "E01-S04", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [], "overlays": []},
+    {"id": "E01-S05", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [{"file": "vo/E01-S05", "at": 0.8, "gain_db": 0}], "overlays": []},
+    {"id": "E01-S06", "take": null, "start": 0, "end": null, "gain_db": 0, "vo": [], "overlays": []}
+  ],
+  "music": [
+    {"file": "theme", "from": "E01-S04", "at": 0.0, "to": "E01-S06", "start": 0, "gain_db": -18}
+  ],
+  "sting": {"file": "sting", "shot": "E01-S06", "at": 5.0, "gain_db": -6},
+  "cards": []
+}
