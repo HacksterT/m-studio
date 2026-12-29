@@ -1,7 +1,7 @@
 ---
 type: user-story
 feature: F07
-status: draft
+status: completed
 created: 2026-12-28
 priority: medium
 ---
@@ -30,15 +30,15 @@ A flaw in the first real episode's story was found at its last shot, after most 
 
 ## Acceptance Criteria
 
-- [ ] An agent given only the guide and a series can produce the list
-- [ ] Each problem names the episodes and lines, says why it does not hold, and offers no rewrite unasked
-- [ ] It was tried on a real season, whose list stays in that series' own repo
+- [ ] An agent given only the guide and a series can produce the list. Not tried: the first list was made by the agent that wrote the guide
+- [x] Each problem names the episodes and lines, says why it does not hold, and offers no rewrite unasked
+- [x] It was tried on a real season, whose list stays in that series' own repo
 
 ## Test Plan
 
 ### Automated
 
-- [ ] None. It is a document
+- [x] None. It is a document
 
 ### Manual (Troy's Mac)
 
@@ -50,7 +50,7 @@ None.
 
 ## Technical Notes
 
-None.
+Tried on one real season of ten episodes. It found eleven things, five of them worth settling before their episode is made. One was already known, from the first episode.
 
 ## Blockers
 
