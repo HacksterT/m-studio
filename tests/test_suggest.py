@@ -74,7 +74,12 @@ def test_one_for_a_still_goes_once_stills_were_made_from_other_words(web, root):
         ("E01-S03", "  ", "y", "needs its words"),
         ("E01-S03", "x", " ", "and why"),
         ("E01-S01", 'Mara stands at the counter and says: "Hello."', "y", "does not say dialogue"),
-        ("E01-S03", "Close-up on Mara alone at the table, looking down at it.", "y", "no quoted words"),
+        (
+            "E01-S03",
+            "Close-up on Mara alone at the table, looking down at it.",
+            "y",
+            "no quoted words",
+        ),
     ],
 )
 def test_one_that_could_not_be_used_is_refused(root, id, words, why, said):

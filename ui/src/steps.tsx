@@ -500,15 +500,27 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
 /** What happens in a shot, to be read, edited, or replaced by what was suggested. */
 export function ShotWords({ shot }: { shot: Shot }) {
   return (
-    <Words
-      name={shot.id}
-      words={shot.words}
-      edit="Edit the prompt"
-      label={`What happens in ${shot.id}`}
-      suggestion={shot.suggested.shot}
-    >
-      This changes the script. Keep spoken words in quotation marks. A note *(like this)* is not sent.
-    </Words>
+    <>
+      <Words
+        name={shot.id}
+        words={shot.words}
+        edit="Edit the prompt"
+        label={`What happens in ${shot.id}`}
+        suggestion={shot.suggested.shot}
+      >
+        This changes the script. Keep spoken words in quotation marks. A note *(like this)* is not sent.
+      </Words>
+      {shot.cautions.length > 0 && shot.chosen === null && (
+        <div className="note">
+          <strong>Worth a look before you pay</strong>
+          <ul>
+            {shot.cautions.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
   );
 }
 
