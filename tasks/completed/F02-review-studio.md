@@ -30,6 +30,7 @@ The commands stay. The page calls the same functions, so the approvals, limits a
 | F02-S04 | One thing to do at a time | Must-Have | Done |
 | F02-S05 | Work through the shots in order | Must-Have | Done |
 | F02-S06 | Start a shot from a still, or from the last frame | Must-Have | Done |
+| F02-S07 | Edit a shot's prompt on the page | Must-Have | Done |
 
 Each story's file is beside this one.
 
@@ -39,7 +40,7 @@ Each story file is the whole prompt for one cloud-agent pull request. It carries
 
 ## Non-Goals
 
-- No writing of scripts or cast prompts on the page. They are files, edited as files (F04 is the writing room).
+- No writing of scripts or cast prompts on the page, apart from a shot's own words (S07). They are files, edited as files (F04 is the writing room).
 - No unattended runs (F03).
 - No general video editor.
 - No access from another device. It can spend money, so it answers only this Mac.

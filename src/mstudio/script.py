@@ -5,7 +5,7 @@ skipped, because a line that quietly disappears here becomes a wrong or missing 
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from mstudio.problem import ParseError, Problem
 
@@ -151,6 +151,28 @@ def parse_episode(text: str) -> Episode:
         verses=verses,
         end_card=end_card or None,
     )
+
+
+def with_words(text: str, shot: str, words: str) -> str:
+    """The script with one shot's words replaced, and nothing else in it touched."""
+    was = parse_episode(text)
+    at = next(s.line for s in was.shots if s.id == shot)  # from 1, so also the line after it
+    words = " ".join(words.split())
+    lines = text.split("\n")
+    end = at
+    while end < len(lines) and lines[end].strip():
+        end += 1
+    changed = "\n".join([*lines[:at], *([words] if words else []), *lines[end:]])
+    now = parse_episode(changed)
+
+    def rest(episode: Episode) -> list[Shot]:
+        return [replace(s, line=0, prompt="" if s.id == shot else s.prompt) for s in episode.shots]
+
+    if rest(now) != rest(was) or next(s for s in now.shots if s.id == shot).prompt != words:
+        raise ParseError([Problem(at, f"those words would not read as {shot}'s")])
+    if problems := [p for p in check_episode(now) if p.line == at]:
+        raise ParseError(problems)
+    return changed
 
 
 def check_episode(episode: Episode) -> list[Problem]:

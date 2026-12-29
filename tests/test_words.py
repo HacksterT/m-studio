@@ -1,0 +1,81 @@
+"""Changing a shot's words from the page."""
+
+import pytest
+
+from mstudio.approvals import hashes, plan_scope, read_approval, write_approval
+from mstudio.problem import StudioError
+from mstudio.series import plan_episode
+from mstudio.words import save_words
+
+ONE, SHOT = "sample/s01e01", "E01-S04"
+NEW = "Close-up on Mara's hands as she tears the envelope open and lets it fall."
+
+
+@pytest.fixture
+def script(root):
+    return root / "sample/season-01/e01/script.md"
+
+
+@pytest.fixture
+def scope(root):
+    return plan_scope(ONE, root)
+
+
+def words(root, shot: str = SHOT) -> str:
+    return next(p.shot.prompt for p in plan_episode(ONE, root).shots if p.shot.id == shot)
+
+
+def test_only_those_words_change(root, script):
+    before, was = script.read_text(), words(root)
+    save_words(ONE, SHOT, was, f"  {NEW[:20]}\n\n{NEW[20:]}\n", False, root)  # as typed
+    assert words(root) == " ".join(f"{NEW[:20]} {NEW[20:]}".split())
+    save_words(ONE, SHOT, words(root), was, False, root)
+    assert script.read_text() == before
+
+
+def test_the_same_limit_is_approved_again_only_if_asked(root, scope):
+    write_approval(scope, 30, hashes(scope))
+    save_words(ONE, SHOT, words(root), NEW, True, root)
+    assert read_approval(scope).holds
+    assert read_approval(scope).limit_usd == 30
+    save_words(ONE, SHOT, NEW, f"{NEW} She sits.", False, root)
+    assert not read_approval(scope).holds
+
+
+def test_an_approval_that_no_longer_held_is_not_brought_back(root, scope, script):
+    write_approval(scope, 30, hashes(scope))
+    script.write_text(script.read_text() + "\n")
+    save_words(ONE, SHOT, words(root), NEW, True, root)
+    assert not read_approval(scope).holds
+
+
+def test_no_approval_is_made_up(root, scope):
+    save_words(ONE, SHOT, words(root), NEW, True, root)
+    assert read_approval(scope) is None
+
+
+@pytest.mark.parametrize(
+    ("typed", "why"),
+    [
+        ("", "has no prompt"),
+        ("Too short.", "has no prompt, or a very short one"),
+        ("**E01-S09** · 5s · Refs: MARA · Audio: rain and wind, no dialogue", "would not read as"),
+        ("## VO and then a good many more words than forty of them", "unknown section"),
+    ],
+)
+def test_words_that_would_break_the_script_are_refused(root, script, scope, typed, why):
+    write_approval(scope, 30, hashes(scope))
+    before = script.read_text()
+    with pytest.raises(StudioError, match=why):
+        save_words(ONE, SHOT, words(root), typed, True, root)
+    assert script.read_text() == before
+    assert read_approval(scope).holds
+
+
+def test_an_edit_made_elsewhere_is_not_written_over(root, script):
+    before = script.read_text()
+    with pytest.raises(StudioError, match="changed outside this page"):
+        save_words(ONE, SHOT, "what it said before", NEW, False, root)
+    with pytest.raises(StudioError, match="has no shot E01-S99"):
+        save_words(ONE, "E01-S99", "", NEW, False, root)
+    assert script.read_text() == before
