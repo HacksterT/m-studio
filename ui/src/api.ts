@@ -46,7 +46,7 @@ export interface Shot {
   to_render: number;
   to_pay: number;
   price: number;
-  takes: { number: number; url: string | null; status: string | null; error: string | null }[];
+  takes: { number: number; url: string | null; status: string | null; error: string | null; old: boolean }[];
   chosen: number | null;
 }
 

@@ -158,6 +158,20 @@ def test_a_choice_made_while_pictures_are_made_adds_nothing_to_the_price(web, fa
     assert states["JOEL-40-full"] == "ready"
 
 
+def test_a_take_made_before_its_words_changed_says_so(web, fake, root):
+    whole_cast(web)
+    approve(web, "plan", 20)
+    voices = root / "sample/voices.json"
+    voices.write_text(json.dumps({"MARA": "iris", "JOEL-40": "rex", "voiceover": "leo"}))
+    do(web, "shoot", again=["E01-S01"])
+    assert [t["old"] for t in show(web)["shots"][0]["takes"]] == [False]
+    script = root / "sample/season-01/e01/script.md"
+    script.write_text(script.read_text().replace("kitchen counter", "kitchen window", 1))
+    approve(web, "plan", 20)
+    do(web, "shoot", again=["E01-S01"])
+    assert [t["old"] for t in show(web)["shots"][0]["takes"]] == [True, False]
+
+
 def test_a_shot_that_is_chosen_is_not_rendered_again(web, fake, root):
     whole_cast(web)
     approve(web, "plan", 20)

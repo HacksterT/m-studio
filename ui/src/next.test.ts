@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Episode, Job, Shot, StepKey } from "./api.ts";
-import { nextFor, tryFirst } from "./next.ts";
+import { nextFor, shotNow } from "./next.ts";
 
 const keys: StepKey[] = ["cast", "plan", "shots", "cut", "release"];
 const labels = ["Cast", "Plan and budget", "Shots", "Cut", "Release"];
@@ -46,17 +46,28 @@ test("a later step sends you back to the one that comes first", () => {
   assert.equal(nextFor(at("cut"), "plan", null).go, "shots"); // and an earlier one on
 });
 
-test("shots are tried, then rendered, then chosen", () => {
+test("shots go in order, each rendered, watched and chosen before the next", () => {
   const say = (shots: object[], job: Job | null = null) => nextFor(at("shots", { shots }), "shots", job);
-  assert.match(say([shot("S1", 2, 0), shot("S2", 2, 0)]).say, /Test one shot before the rest: .* on S1/);
-  assert.match(say([shot("S1", 1, 1), shot("S2", 2, 0)]).say, /render the rest/);
-  assert.match(say([shot("S1", 0, 1, 1), shot("S2", 2, 0)]).say, /render the rest/);
-  assert.match(say([shot("S1", 2, 0)], running("shoot")).say, /^Wait/);
-  assert.match(say([shot("S1", 1, 1)], running("shoot")).say, /^Wait/); // its other take is coming
-  assert.equal(say([shot("S1", 0, 2), shot("S2", 1, 1)], running("shoot")).say, "Choose a take for S1.");
-  assert.equal(say([shot("S1", 0, 2, 1), shot("S2", 0, 2)]).say, "Choose a take for S2.");
-  assert.match(say([shot("S1", 0, 1, 1), shot("S2", 0, 0)]).say, /S2 has no take to use/);
+  assert.equal(say([shot("S1", 2, 0), shot("S2", 2, 0)]).say, "S1: render one take.");
+  assert.match(say([shot("S1", 1, 1), shot("S2", 2, 0)]).say, /^S1: watch it, then press/);
+  assert.equal(say([shot("S1", 0, 1, 1), shot("S2", 2, 0)]).say, "S2: render one take.");
+  assert.equal(say([shot("S1", 2, 0), shot("S2", 1, 1)]).say, "S1: render one take."); // one tried out of order
   assert.equal(say([shot("S1", 0, 2, 1)]).go, "cut");
+  const stuck = { ...shot("S1", 2, 0), problems: ["x"] };
+  assert.match(say([stuck]).say, /cannot be rendered/);
+});
+
+test("while shots render, only one with all its takes is offered", () => {
+  const say = (shots: object[]) => nextFor(at("shots", { shots }), "shots", running("shoot")).say;
+  assert.match(say([shot("S1", 2, 0)]), /^Wait/);
+  assert.match(say([shot("S1", 1, 1)]), /^Wait/); // its other take is coming
+  assert.match(say([shot("S1", 1, 1), shot("S2", 0, 2)]), /^S2: watch it/);
+});
+
+test("a take of words since changed is not one to choose", () => {
+  const old = { ...shot("S1", 1, 1), takes: [{ url: "x", old: true }] } as unknown as Shot;
+  assert.match(nextFor(at("shots", { shots: [old] }), "shots", null).say, /script has changed/);
+  assert.equal(shotNow([old], null), old);
 });
 
 test("the cut asks for what it lacks, then to be made, watched and made again", () => {
@@ -77,17 +88,4 @@ test("release ends", () => {
   assert.match(say("none", null).say, /then approve/);
   assert.match(say("approved", null).say, /Copy out/);
   assert.equal(say("approved", "/x").say, "This episode is finished.");
-});
-
-test("the shot to test has the most faces, then speech, then the lowest price", () => {
-  const make = (id: string, change: object) => ({ ...shot(id, 2, 0), ...change }) as unknown as Shot;
-  const two = ["MARA-front", "MARA-34", "JOEL-front"];
-  const wide = make("S1", { pictures: ["MARA-front", "MARA-34", "MARA-full", "PORCH"], lines: [["MARA", "Hi"]], price: 0.1 });
-  const silent = make("S2", { pictures: two, price: 0.2 });
-  const dear = make("S3", { pictures: two, lines: [["MARA", "Hi"]], price: 0.9 });
-  const best = make("S4", { pictures: two, lines: [["MARA", "Hi"]], price: 0.5 });
-  const stuck = make("S5", { pictures: two, lines: [["MARA", "Hi"]], price: 0.1, missing: ["JOEL-front"] });
-  assert.equal(tryFirst([wide, silent, dear, best, stuck])?.id, "S4");
-  assert.equal(tryFirst([stuck]), undefined);
-  assert.equal(tryFirst([best, { ...wide, takes: [{ url: "x" }] } as unknown as Shot]), undefined); // tested already
 });

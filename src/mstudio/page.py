@@ -201,6 +201,7 @@ def _shots(name: str, voices: dict[str, str], prices: Prices | None, root: Path)
                 "url": file_url(t.clip, root) if t.clip else None,
                 "status": t.note.get("status"),
                 "error": t.note.get("error"),
+                "old": bool(shot.prompt) and t.note.get("prompt") not in (None, shot.prompt.text),
             }
             for t in run.reel.takes(shot.id)
         ]

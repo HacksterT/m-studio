@@ -89,7 +89,7 @@ main > * { min-width: 0; }
 .guide p { font-weight: 600; }
 .guide strong { font-size: .8125rem; font-weight: 500; opacity: .85; }
 .guide .button { color: var(--ink); text-decoration: none; }
-[id="budget"], [id="voices"], [id="choose"], [id="try"], [id="pictures"], [id="shots"], [id="voiceover"], [id="music"], [id="watch"] { scroll-margin-top: 4.5rem; }
+[id="budget"], [id="voices"], [id="choose"], [id="now"], [id="pictures"], [id="shots"], [id="voiceover"], [id="music"], [id="watch"] { scroll-margin-top: 4.5rem; }
 .steps .later { opacity: .55; }
 
 .part { display: grid; gap: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
@@ -102,6 +102,12 @@ main > * { min-width: 0; }
 .finished .list { margin-top: 1rem; }
 .now-choosing { display: grid; gap: 1rem; }
 .now-choosing > .item { list-style: none; border-color: var(--go); }
+.item.now { border-color: var(--go); }
+.turn { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .875rem; padding: 0; font: inherit; color: inherit;
+  text-align: left; background: none; border: 0; cursor: pointer; }
+.turn::before { content: "▸"; color: var(--soft); }
+.turn[aria-expanded="true"]::before { content: "▾"; }
+.turn .gist { flex: 1 1 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .turns { display: flex; flex-wrap: wrap; gap: .5rem; }
 .turns .button[aria-pressed="true"] { border-color: var(--go); background: var(--go-wash); }
 .later { display: grid; gap: .75rem; }
