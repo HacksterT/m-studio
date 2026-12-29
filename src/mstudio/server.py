@@ -37,7 +37,7 @@ from mstudio.shoot import pick as pick_take
 from mstudio.shoot import prepare, shoot
 from mstudio.starts import choose_start, make_stills
 from mstudio.timeline import update_timeline
-from mstudio.vo import SOUNDS, find_sound, make_voiceover, set_aside
+from mstudio.vo import SOUNDS, find_sound, make_voiceover, read_lines, set_aside
 from mstudio.voices import audition, choose_voice, open_voices
 from mstudio.words import save_line, save_words
 
@@ -296,6 +296,17 @@ def create_app(
             "Making the voiceover",
             lambda say: make_voiceover(name, media(), say, again, root),
         )
+
+    @app.post("/api/episode/{series}/{episode}/read")
+    def read(series: str, episode: str) -> Job:
+        """Everything that is said, for the storyboard. The voiceover is the one the cut uses."""
+        name = f"{series}/{episode}"
+
+        def work(say: Say) -> None:
+            read_lines(name, media(), say, root)
+            make_voiceover(name, media(), say, root=root)
+
+        return desk.start("read", name, "Reading the lines", work)
 
     @app.post("/api/episode/{series}/{episode}/cut")
     def cut_(series: str, episode: str) -> Job:

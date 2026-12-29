@@ -124,7 +124,7 @@ def test_from_the_cast_to_every_take_chosen(web, fake, root):
     voices.write_text(json.dumps({"MARA": "iris", "JOEL-40": "rex", "voiceover": "leo"}))
     assert now(web) == "plan"
     assert approve(web, "plan", 20).status_code == 200
-    assert now(web) == "shots"
+    assert now(web) == "board"
 
     do(web, "shoot", again=["E01-S01"])
     first = show(web)["shots"][0]

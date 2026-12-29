@@ -3,8 +3,8 @@ import { test } from "node:test";
 import type { Episode, Job, Shot, StepKey } from "./api.ts";
 import { nextFor, shotNow } from "./next.ts";
 
-const keys: StepKey[] = ["cast", "plan", "shots", "cut", "release"];
-const labels = ["Cast", "Plan and budget", "Shots", "Cut", "Release"];
+const keys: StepKey[] = ["cast", "plan", "board", "shots", "cut", "release"];
+const labels = ["Cast", "Plan and budget", "Storyboard", "Shots", "Cut", "Release"];
 
 /** An episode at a step, with only what the next thing to do depends on. */
 function at(now: StepKey, change: object = {}): Episode {
@@ -43,7 +43,17 @@ test("the cast goes budget, voices, choosing, making, and on", () => {
 
 test("a later step sends you back to the one that comes first", () => {
   assert.deepEqual(nextFor(at("cast"), "shots", null), { say: "Cast comes first.", go: "cast" });
-  assert.equal(nextFor(at("cut"), "plan", null).go, "shots"); // and an earlier one on
+  assert.equal(nextFor(at("cut"), "plan", null).go, "board"); // and an earlier one on
+});
+
+test("the storyboard goes openings, lines, watching, and is passed once a clip is made", () => {
+  const opens = (id: string, kind: string, url: string | null = null) => ({ ...shot(id, 1, 0), start: { kind }, readings: [{ url }] });
+  const say = (shots: object[], job: Job | null = null) => nextFor(at("board", { shots }), "board", job);
+  assert.match(say([opens("S1", "still"), opens("S2", "fresh")]).say, /^S2: choose how it opens/);
+  assert.match(say([opens("S1", "still"), opens("S2", "last")]).say, /lines read/);
+  assert.match(say([opens("S1", "still")], running("read")).say, /^Wait/);
+  assert.equal(say([opens("S1", "still", "x")]).at, "rough");
+  assert.equal(say([{ ...opens("S1", "fresh"), takes: [{ url: "x" }] }]).go, "shots");
 });
 
 test("shots go in order, each rendered, watched and chosen before the next", () => {
