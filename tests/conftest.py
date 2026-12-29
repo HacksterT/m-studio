@@ -37,6 +37,7 @@ def offline(monkeypatch):
         raise AssertionError("a test tried to use the network")
 
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", refuse)
+    monkeypatch.delenv("MSTUDIO_WHISPER_DIR", raising=False)  # nor load the speech model
 
 
 @pytest.fixture

@@ -30,6 +30,7 @@ series/<series>/
     timeline.json                     how the takes, sound, notes and cards become one video
     captions.json                     when each spoken line is said
     suggestions.json                  wordings left for Troy to look at
+    heard.json                        what was really said in each take
     takes/  vo/  out/                 renders and the finished cut
 docs/
   episode-format.md                   how script.md is laid out
@@ -89,6 +90,8 @@ uv run mstudio suggest sample/s01e01 E01-S04 "<one moment>" --why "..." --still
 
 What often goes wrong with a shot's words is said above the button that pays: more speech than the shot has time for, someone who leaves without a way to go, and writing the model would make up. These are free, stop nothing, and are in `shoot --dry-run` too.
 
+Each new take is heard by the speech model on this Mac, for free, and compared with its words. The result is beside the take. It hears and does not see: a take can say its lines and still show the wrong thing.
+
 The Cut step has an editor for everything in `timeline.json`: trims, order, words placed by dragging, voiceover, music and cards. It saves as you go, and lists what would stop the cut. The words are drawn by FFmpeg, so they look as they will in the finished file.
 
 Only this Mac can open it. The rest of this file is the same work from the command line.
@@ -114,6 +117,8 @@ uv run mstudio takes sample/s01e01                # writes a page to play every 
 uv run mstudio pick sample/s01e01 E01-S02 2       # choose one
 uv run mstudio shoot sample/s01e01 --again E01-S02  # one more take, keeping the others. Paid
 ```
+
+`mstudio heard sample/s01e01` hears any take not heard yet, and counts how often the check agreed with the takes chosen. It needs the speech model that captions use.
 
 `--shots E01-S02,E01-S06` limits any `shoot` to those. Read the dry run first: it shows who the studio thinks says each line, and which notes it left out.
 

@@ -58,9 +58,19 @@ export interface Shot {
   to_render: number;
   to_pay: number;
   price: number;
-  takes: { number: number; url: string | null; status: string | null; error: string | null; old: boolean }[];
+  takes: Take[];
   chosen: number | null;
   start: Start;
+}
+
+export interface Take {
+  number: number;
+  url: string | null;
+  status: string | null;
+  error: string | null;
+  old: boolean;
+  /** What was said in it, once it was heard: each line that differs with what it sounds like, and when. */
+  heard: { lines: string[]; differs: [string, string][]; from: number | null; to: number | null } | null;
 }
 
 /** The frame a shot opens on. Fresh is none: it is built from the portraits and the place. */

@@ -21,6 +21,7 @@ from mstudio.captions import make_captions, without_captions
 from mstudio.cut import cut
 from mstudio.export import export
 from mstudio.ffmpeg import probe
+from mstudio.heard import agreement, hear_new, hear_takes
 from mstudio.media import VIDEO_RESOLUTION, Media, MediaOff, Prices, estimate_plan
 from mstudio.problem import StudioError
 from mstudio.refs import TAKES, Gallery, make, needed, pick
@@ -68,6 +69,8 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
     vo = commands.add_parser("vo", help="pay for the voiceover lines that have no file")
     vo.add_argument("episode")
     vo.add_argument("--again", action="append", metavar="SHOT", help="a new reading of this one")
+    heard = commands.add_parser("heard", help="check what is said in each take, on this Mac")
+    heard.add_argument("episode")
     captions = commands.add_parser("captions", help="time the spoken lines of the chosen takes")
     captions.add_argument("episode")
     cut_ = commands.add_parser("cut", help="join the takes, sound, words and cards into one video")
@@ -113,6 +116,9 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
             make_voiceover(args.episode, media, print, tuple(args.again or ()), root)
         elif args.command == "cut":
             print(cut(args.episode, print, root))
+        elif args.command == "heard":
+            hear_takes(args.episode, print, root)
+            print(agreement(args.episode, root))
         elif args.command == "captions":
             make_captions(args.episode, print, root)
         elif args.command == "serve":
@@ -156,7 +162,12 @@ def run_shoot(args: argparse.Namespace, root: Path, media: Media) -> None:
     again = tuple(dict.fromkeys(args.again or ()))
     run = prepare(args.episode, only=only, again=again, draft=args.draft, root=root)
     if not args.dry_run:
-        shoot(run, media, partial(print, flush=True))  # it is watched for minutes, or logged
+        say = partial(print, flush=True)  # it is watched for minutes, or logged
+        try:
+            shoot(run, media, say)
+        finally:
+            if not args.draft:
+                hear_new(args.episode, say, root)
         return
     try:
         print(show_shoot(run, media.prices()))

@@ -15,6 +15,7 @@ from mstudio.bible import is_described, read_characters
 from mstudio.captions import without_captions
 from mstudio.ffmpeg import probe
 from mstudio.files import read_picks
+from mstudio.heard import read_heard
 from mstudio.media import Media, MediaError, Prices, estimate_plan
 from mstudio.problem import StudioError
 from mstudio.prompt import write_still
@@ -203,6 +204,7 @@ def _shots(
 ) -> list[dict]:
     run = prepare(name, root=root)
     picks, work = run.reel.picks(), run.work()
+    heard = read_heard(run.reel.folder)
     found = []
     for shot in run.shots:
         takes = [
@@ -212,6 +214,7 @@ def _shots(
                 "status": t.note.get("status"),
                 "error": t.note.get("error"),
                 "old": shot.is_old(t.note),
+                "heard": heard.get(shot.id, {}).get(str(t.number)),
             }
             for t in run.reel.takes(shot.id)
         ]

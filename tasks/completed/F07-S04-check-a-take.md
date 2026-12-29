@@ -1,7 +1,7 @@
 ---
 type: user-story
 feature: F07
-status: draft
+status: completed
 created: 2026-12-28
 priority: high
 ---
@@ -32,17 +32,17 @@ Takes were checked by hand. Comparing the words is reliable, since captions alre
 
 ## Acceptance Criteria
 
-- [ ] Each take shows whether its words match, and what was heard if not
-- [ ] Speech in a shot where no one speaks is said
-- [ ] A missing speech model never stops or fails a render
-- [ ] How often it agrees with the takes chosen is recorded with the episode
+- [x] Each take shows whether its words match, and what was heard if not
+- [x] Speech in a shot where no one speaks is said
+- [x] A missing speech model never stops or fails a render
+- [x] How often it agrees with the takes chosen is recorded with the episode
 
 ## Test Plan
 
 ### Automated
 
-- [ ] `uv run pytest`, against the fake media-services
-- [ ] `npm test` in `ui/`
+- [x] `uv run pytest`, against the fake media-services
+- [x] `npm test` in `ui/`
 
 ### Manual (Troy's Mac)
 
@@ -55,7 +55,13 @@ None.
 
 ## Technical Notes
 
-None.
+`heard.json` and `picks.json` are both kept with the episode, and the agreement is counted from them, so it is never out of step with a choice that changes.
+
+A take is compared with the words it was sent, which may not be the script's any more.
+
+On the 19 clips of the first real episode it was right about all seven that were kept. Of the 12 passed over it faulted four: a line repeated, a word added, sobbing heard as words, and one "You" that is probably not there, which this model tends to hear in near silence. The other eight say their words and were rejected for what they show. **So a pass here means very little, and a fault is worth a look.**
+
+Suggesting where to trim was in the plan. The times of the speech are shown instead, since the trims in that episode were decided by movement.
 
 ## Blockers
 
