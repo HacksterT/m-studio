@@ -1,7 +1,7 @@
 import { type ReactNode, useId, useState } from "react";
-import { type Cut, dollars, type Shot, type Suggestion } from "./api";
+import { dollars, type Shot, type Suggestion, type VoiceLine } from "./api";
 import { sceneName } from "./names";
-import { useStudio } from "./parts";
+import { Pay, useStudio } from "./parts";
 
 /** What happens in a scene, to be read, edited, or replaced by what was suggested. */
 export function SceneWords({ shot }: { shot: Shot }) {
@@ -32,17 +32,18 @@ export function SceneWords({ shot }: { shot: Shot }) {
 }
 
 /** A line of voiceover, to be read or edited. */
-export function VoiceWords({ line, lead }: { line: Cut["voiceover"][number]; lead: string }) {
+export function VoiceWords({ line, lead }: { line: VoiceLine; lead?: string }) {
   return (
     <Words
       name={line.shot}
+      id={line.file}
       words={line.words}
       kind="voiceover"
       edit="Edit the line"
       label={`Voiceover on ${sceneName(line.shot)}`}
       shown={
         <p>
-          {lead}: “{line.words}”
+          {lead && `${lead}: `}“{line.words}”
         </p>
       }
     >
@@ -50,6 +51,23 @@ export function VoiceWords({ line, lead }: { line: Cut["voiceover"][number]; lea
       or [sigh] at a point, and {"<soft>, <whisper> or <slow>"} around words, as in{" "}
       {"<soft>come home</soft>"}. The Narrate page in media-services has them all.
     </Words>
+  );
+}
+
+/** A line of voiceover where the cut is made: its words, and reading it again. */
+export function ReadLine({ line, lead, children }: { line: VoiceLine; lead?: string; children?: ReactNode }) {
+  const gate = useStudio().episode.gates.plan;
+  return (
+    <>
+      <VoiceWords line={line} lead={lead} />
+      {children}
+      {line.old && <p className="warn">Its words or voice have changed since it was read.</p>}
+      {line.url && (
+        <Pay price={line.price} gate={gate} action="voiceover" body={{ again: [line.file] }}>
+          Read it again
+        </Pay>
+      )}
+    </>
   );
 }
 
@@ -85,6 +103,8 @@ const ROWS = { shot: 5, voiceover: 3, story: 18, script: 30 };
 /** A part of the script, or all of it, that can be edited where it is read. */
 export function Words(props: {
   name?: string;
+  /** What tells its draft from another of the same name. */
+  id?: string;
   words: string;
   kind: keyof typeof ROWS;
   edit: string;
@@ -96,7 +116,7 @@ export function Words(props: {
 }) {
   const { name = "", words, kind, suggestion } = props;
   const { episode, act, busy } = useStudio();
-  const key = `${episode.name} ${kind} ${name}`;
+  const key = `${episode.name} ${kind} ${props.id ?? name}`;
   const [draft, keepDraft] = useState<Draft | null>(drafts.get(key) ?? null);
   const setDraft = (to: Draft | null) => {
     if (to) drafts.set(key, to);

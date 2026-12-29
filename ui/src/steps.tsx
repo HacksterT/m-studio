@@ -5,7 +5,7 @@ import { named, sceneName } from "./names";
 import { lacks } from "./next";
 import { BudgetGate, End, GoOn, Pay, Sent, Turns, useStudio, UseTake, Viewer } from "./parts";
 import { Voices } from "./voices";
-import { VoiceWords } from "./words";
+import { ReadLine } from "./words";
 
 const total = (items: { price: number }[]) => items.reduce((sum, item) => sum + item.price, 0);
 
@@ -295,6 +295,7 @@ export function CutStep() {
   const unpicked = shots.filter((s) => s.chosen === null).map((s) => s.id);
   const unspoken = cut.voiceover.filter((v) => !v.url);
   const lacking = unpicked.length > 0 || lacks(episode) !== null;
+  const editable = cut.video !== null || cut.timeline;
   const stale = !cut.video || cut.old || cut.waiting.length > 0;
   return (
     <>
@@ -307,21 +308,23 @@ export function CutStep() {
           <h2>1. Voiceover</h2>
           {cut.voiceover.length === 0 && <p>This episode has none.</p>}
           {cut.voiceover.map((v) => (
-            <div key={`${v.shot}${v.words}`} className="sound">
-              <VoiceWords line={v} lead={sceneName(v.shot)} />
-              {v.url ? <audio src={v.url} controls preload="metadata" /> : <p className="soft">Not made yet</p>}
-              {v.old && <p className="warn">Its words or voice have changed since it was read.</p>}
-              {v.url && (
-                <Pay price={v.price} gate={gate} action="voiceover" body={{ again: [v.shot] }}>
-                  Read it again
-                </Pay>
-              )}
+            <div key={v.file} className="sound">
+              <ReadLine line={v} lead={sceneName(v.shot)}>
+                {v.url ? <audio src={v.url} controls preload="metadata" /> : <p className="soft">Not made yet</p>}
+              </ReadLine>
             </div>
           ))}
           {unspoken.length > 0 && (
             <Pay price={total(unspoken)} gate={gate} action="voiceover">
               Make the voiceover
             </Pay>
+          )}
+          {editable ? (
+            <button type="button" className="button" disabled={cutting} onClick={() => editor.current?.add()}>
+              Add a voiceover
+            </button>
+          ) : (
+            <p className="soft">Once there is a cut, you can add a line to any scene here.</p>
           )}
         </section>
         <section id="music">
@@ -348,7 +351,7 @@ export function CutStep() {
         </section>
       </div>
       <Watch onEdit={(seconds) => editor.current?.open(seconds)} />
-      {(cut.video || cut.timeline) && <Editor ref={editor} cutting={cutting} ready={!lacking} />}
+      {editable && <Editor ref={editor} cutting={cutting} ready={!lacking} />}
       <End
         say={
           lacking

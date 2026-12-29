@@ -18,7 +18,7 @@ import uvicorn
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from mstudio.approvals import cut_scope, hashes, plan_scope, refs_scope, write_approval
@@ -40,7 +40,7 @@ from mstudio.starts import choose_start, make_stills
 from mstudio.story import settle
 from mstudio.suggest import dismiss
 from mstudio.timeline import update_timeline
-from mstudio.vo import SOUNDS, find_sound, make_voiceover, read_lines, set_aside
+from mstudio.vo import SOUNDS, add_voiceover, find_sound, make_voiceover, read_lines, set_aside
 from mstudio.voices import audition, choose_voice, open_voices
 from mstudio.words import save_line, save_script, save_story, save_words
 
@@ -119,6 +119,13 @@ class Words(BaseModel):
     words: str
     keep: bool  # approve the same limit for the script as it will be
     kind: Literal["shot", "voiceover", "story", "script"] = "shot"
+
+
+class NewLine(BaseModel):
+    name: str  # the shot
+    at: Annotated[float, Field(ge=0, allow_inf_nan=False)]  # seconds into it, as it is trimmed
+    words: str
+    keep: bool  # as in Words
 
 
 class Dismiss(BaseModel):
@@ -312,7 +319,7 @@ def create_app(
 
     @app.post("/api/episode/{series}/{episode}/pick-take")
     def pick_shot(series: str, episode: str, body: Pick) -> dict:
-        if desk.running and desk.running.kind == "voiceover":
+        if desk.running and desk.running.kind in ("voiceover", "line"):
             raise StudioError("the voiceover is being made. Choose again in a moment")
         said: list[str] = []
         pick_take(f"{series}/{episode}", body.name, body.take, said.append, root)
@@ -326,6 +333,18 @@ def create_app(
             name,
             "Making the voiceover",
             lambda say: make_voiceover(name, media(), say, again, root),
+        )
+
+    @app.post("/api/episode/{series}/{episode}/line")
+    def line(series: str, episode: str, body: NewLine) -> Job:
+        name = f"{series}/{episode}"
+        return desk.start(
+            "line",
+            name,
+            "Reading the new line",
+            lambda say: add_voiceover(
+                name, body.name, body.at, body.words, body.keep, media(), say, root
+            ),
         )
 
     @app.post("/api/episode/{series}/{episode}/read")
@@ -361,6 +380,8 @@ def create_app(
     def save_timeline(series: str, episode: str, body: Edit) -> dict:
         if desk.running and desk.running.kind == "cut":
             raise StudioError("the cut is being made. Change it again in a moment")
+        if desk.running and desk.running.kind == "line":
+            raise StudioError("a line is being added to it. Change it again in a moment")
         with saving:
             return save_edit(f"{series}/{episode}", body.was, body.timeline, root)
 

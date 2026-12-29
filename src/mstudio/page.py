@@ -348,6 +348,7 @@ def _cut(
         sound, made = find_sound(folder, file), picks.get(file)
         voiceover.append(
             {
+                "file": file,
                 "shot": shot,
                 "words": words,
                 "url": file_url(sound, root) if sound else None,
@@ -371,6 +372,7 @@ def _cut(
         "problem": problem,
         "waiting": waiting,
         "voiceover": voiceover,
+        "letter_price": prices.narration("a") if prices else 0,
         "music": music,
         "video": file_url(video, root) if made else None,
         "made_at": video.stat().st_mtime if made else None,
