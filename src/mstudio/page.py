@@ -31,7 +31,7 @@ from mstudio.series import (
 )
 from mstudio.shoot import Ready, Shoot, prepare
 from mstudio.spend import Budget
-from mstudio.starts import STILLS, shot_before, still_base, still_words, stills
+from mstudio.starts import STILLS, last_of, lasts, still_base, still_words, stills
 from mstudio.timeline import FILE as TIMELINE
 from mstudio.timeline import voice_files
 from mstudio.vo import find_sound
@@ -255,7 +255,8 @@ def _start(run: Shoot, shot: Ready, cast: Cast, prices: Prices | None, root: Pat
         "kind": start.kind if start else "fresh",
         "url": file_url(start.picture, root) if start and start.picture else None,
         "waits": start.waits if start else None,
-        "before": shot_before(run.plan, shot.id),
+        "last": last_of(folder, run.plan, shot.id),
+        "lasts": lasts(folder, run.plan, words, cast.assets),
         "stills": [
             {"number": s.number, "url": file_url(s.picture, root)}
             for s in stills(folder, shot.id)

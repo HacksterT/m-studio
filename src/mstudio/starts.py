@@ -1,4 +1,4 @@
-"""How each shot of an episode opens: fresh, on a still, or on the last frame of the shot before.
+"""How each shot of an episode opens: fresh, on a still, or on the last frame of an earlier shot.
 
 starts.json                        which, by shot. One not named there is built fresh from its
                                    portraits and place
@@ -57,7 +57,9 @@ def start_of(folder: Path, plan: Plan, shot: str) -> Start | None:
         found = next((s.picture for s in stills(folder, shot) if s.number == number), None)
         waits = None if found else f"still {number} is not on this Mac"
         return Start("still", f"still {number}", found, waits)
-    before = shot_before(plan, shot)
+    before = how.get("of") or shot_before(plan, shot)
+    if before not in _earlier(plan, shot):
+        return Start("last", f"{before}", None, f"{before} does not come before it any more")
     take = read_picks(folder).get(before, {}).get("take")
     if not take:
         return Start("last", f"{before}", None, f"{before} has no take chosen yet")
@@ -70,9 +72,28 @@ def start_of(folder: Path, plan: Plan, shot: str) -> Start | None:
 
 
 def shot_before(plan: Plan, shot: str) -> str | None:
+    return next(iter(_earlier(plan, shot)[-1:]), None)
+
+
+def last_of(folder: Path, plan: Plan, shot: str) -> str | None:
+    """The shot whose last frame this one opens on, if it opens on one."""
+    how = read_starts(folder).get(shot, {})
+    return (how.get("of") or shot_before(plan, shot)) if how.get("from") == "last" else None
+
+
+def lasts(folder: Path, plan: Plan, shot: Shot, assets: Assets) -> list[str]:
+    """The shots whose last frame is offered: the one before, and the nearest in the same place.
+
+    They differ when something else was cut in between, as a flashback is.
+    """
+    base = still_base(plan, shot, assets, folder)
+    found = [shot_before(plan, shot.id), base and base[0], last_of(folder, plan, shot.id)]
+    return [id for id in dict.fromkeys(found) if id]
+
+
+def _earlier(plan: Plan, shot: str) -> list[str]:
     ids = [p.shot.id for p in plan.shots]
-    at = ids.index(shot)
-    return ids[at - 1] if at else None
+    return ids[: ids.index(shot)]
 
 
 def last_frame(folder: Path, shot: str, take: int) -> Path | None:
@@ -105,17 +126,28 @@ def stills(folder: Path, shot: str) -> list[Still]:
 
 
 def choose_start(
-    episode: str, shot: str, how: str, still: int | None = None, root: Path = SERIES_DIR
+    episode: str,
+    shot: str,
+    how: str,
+    still: int | None = None,
+    root: Path = SERIES_DIR,
+    of: str | None = None,
 ) -> None:
-    """Record how a shot opens: "fresh", "last", or "still" and which."""
+    """Record how a shot opens: "fresh", "still" and which, or "last" and of which shot.
+
+    Without `of` it is the shot before, whichever that comes to be.
+    """
     plan, folder = _open(episode, shot, root)
     starts = read_starts(folder)
     if how == "fresh":
         starts.pop(shot, None)
     elif how == "last":
-        if not shot_before(plan, shot):
+        before = shot_before(plan, shot)
+        if not before:
             raise StudioError(f"{shot} is the first shot, so there is none before it")
-        starts[shot] = {"from": "last"}
+        if of and of not in _earlier(plan, shot):
+            raise StudioError(f"{of} does not come before {shot}")
+        starts[shot] = {"from": "last"} | ({"of": of} if of and of != before else {})
     else:
         if not any(s.number == still and s.picture for s in stills(folder, shot)):
             raise StudioError(f"{shot} has no still {still}")
