@@ -551,7 +551,7 @@ function Words(props: {
   );
 }
 
-const STARTS = { fresh: "Portraits and place", still: "A new still", last: "Last frame of " };
+const STARTS = { fresh: "Portraits and place", still: "A new still" };
 
 /** What the shot opens on, seen before it is paid for. */
 function StartFrom({ shot, toStill, onStill }: { shot: Shot; toStill: boolean; onStill: (on: boolean) => void }) {
@@ -561,30 +561,38 @@ function StartFrom({ shot, toStill, onStill }: { shot: Shot; toStill: boolean; o
   const field = useId();
   const words = draft ?? start.still_words;
   const kind = toStill ? "still" : start.kind;
-  const choose = (to: "fresh" | "still" | "last") => {
+  const choose = (to: "fresh" | "still" | "last", of?: string) => {
     onStill(to === "still");
-    if (to !== "still") void act("start", { name: shot.id, start: to });
+    if (to !== "still") void act("start", { name: shot.id, start: to, of });
   };
   return (
     <section className="start" aria-label={`How ${shot.id} starts`}>
       <div className="turns">
         <strong>Start from</strong>
-        {(["fresh", "still", "last"] as const).map(
-          (to) =>
-            (to !== "last" || start.before) && (
-              <button
-                key={to}
-                type="button"
-                className="button small"
-                aria-pressed={kind === to}
-                disabled={busy}
-                onClick={() => choose(to)}
-              >
-                {STARTS[to]}
-                {to === "last" && start.before}
-              </button>
-            ),
-        )}
+        {(["fresh", "still"] as const).map((to) => (
+          <button
+            key={to}
+            type="button"
+            className="button small"
+            aria-pressed={kind === to}
+            disabled={busy}
+            onClick={() => choose(to)}
+          >
+            {STARTS[to]}
+          </button>
+        ))}
+        {start.lasts.map((of) => (
+          <button
+            key={of}
+            type="button"
+            className="button small"
+            aria-pressed={kind === "last" && start.last === of}
+            disabled={busy}
+            onClick={() => choose("last", of)}
+          >
+            Last frame of {of}
+          </button>
+        ))}
       </div>
       {kind === "fresh" && (
         <p className="soft">
@@ -594,7 +602,7 @@ function StartFrom({ shot, toStill, onStill }: { shot: Shot; toStill: boolean; o
       {kind === "last" &&
         (start.url ? (
           <figure>
-            <img src={start.url} alt={`The last frame of ${start.before}`} />
+            <img src={start.url} alt={`The last frame of ${start.last}`} />
             <figcaption>
               The shot opens on exactly this and carries on. If it is blurred, or in the wrong place, choose
               another start.

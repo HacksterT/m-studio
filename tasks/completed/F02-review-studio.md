@@ -33,6 +33,7 @@ The commands stay. The page calls the same functions, so the approvals, limits a
 | F02-S07 | Edit a shot's prompt on the page | Must-Have | Done |
 | F02-S08 | Direct how a line is spoken | Must-Have | Done |
 | F02-S09 | Say what a still shows | Must-Have | Done |
+| F02-S10 | Start from the last frame of an earlier shot | Must-Have | Done |
 
 Each story's file is beside this one.
 

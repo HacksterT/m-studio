@@ -122,6 +122,7 @@ class PickStart(BaseModel):
     name: str
     start: Literal["fresh", "last", "still"]
     still: int | None = None
+    of: str | None = None  # the shot whose last frame it is, if not the one before
 
 
 class Name(BaseModel):
@@ -265,7 +266,7 @@ def create_app(
 
     @app.post("/api/episode/{series}/{episode}/start")
     def start_(series: str, episode: str, body: PickStart) -> dict:
-        choose_start(f"{series}/{episode}", body.name, body.start, body.still, root)
+        choose_start(f"{series}/{episode}", body.name, body.start, body.still, root, body.of)
         return {"start": body.start}
 
     @app.post("/api/episode/{series}/{episode}/stills")

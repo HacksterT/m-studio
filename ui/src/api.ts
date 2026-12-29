@@ -57,7 +57,9 @@ export interface Start {
   url: string | null;
   /** Why there is no frame yet. */
   waits: string | null;
-  before: string | null;
+  /** The shot whose last frame it opens on, and those whose last frame is offered. */
+  last: string | null;
+  lasts: string[];
   stills: { number: number; url: string }[];
   still: number | null;
   still_from: string[];

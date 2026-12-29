@@ -235,3 +235,36 @@ def test_a_stills_words_are_kept_for_the_next_ones(root, fake, folder):
     with pytest.raises(StudioError, match="say what the still shows"):
         make_stills(ONE, "E01-S02", fake.media(), print, root, " ")
     assert len(fake.paid) == 1
+
+
+@pytest.mark.usefixtures("ready")
+def test_a_scene_picks_up_where_it_stopped_after_an_interruption(root, fake, filmed, folder):
+    script = folder / "script.md"
+    text = script.read_text()
+    script.write_text(text.replace("Refs: MARA, JOEL-40, KITCHEN", "Refs: MARA, JOEL-40, PORCH"))
+    scope = plan_scope(ONE, root)
+    write_approval(scope, 30, hashes(scope))
+    assert shown(root, fake, "E01-S03")["start"]["lasts"] == ["E01-S02"]
+    filmed("E01-S01")
+    filmed("E01-S02")
+    assert shown(root, fake, "E01-S03")["start"]["lasts"] == ["E01-S02", "E01-S01"]
+
+    choose_start(ONE, "E01-S03", "last", root=root, of="E01-S01")
+    assert read_starts(folder) == {"E01-S03": {"from": "last", "of": "E01-S01"}}
+    start = shown(root, fake, "E01-S03")["start"]
+    assert (start["kind"], start["last"]) == ("last", "E01-S01")
+    assert "E01-S01-1.png" in start["url"]
+    render(root, fake, "E01-S03")
+    assert [t["old"] for t in shown(root, fake, "E01-S03")["takes"]] == [False]
+    filmed("E01-S02", take=2)  # not what it opens on
+    assert [t["old"] for t in shown(root, fake, "E01-S03")["takes"]] == [False]
+    filmed("E01-S01", take=2)
+    assert [t["old"] for t in shown(root, fake, "E01-S03")["takes"]] == [True]
+
+    with pytest.raises(StudioError, match="E01-S04 does not come before E01-S03"):
+        choose_start(ONE, "E01-S03", "last", root=root, of="E01-S04")
+    choose_start(ONE, "E01-S03", "last", root=root, of="E01-S02")
+    assert read_starts(folder) == {"E01-S03": {"from": "last"}}
+    (folder / "starts.json").write_text('{"E01-S03": {"from": "last", "of": "E01-S99"}}')
+    start = shown(root, fake, "E01-S03")["start"]
+    assert start["waits"] == "E01-S99 does not come before it any more"
