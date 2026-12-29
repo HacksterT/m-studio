@@ -1,4 +1,4 @@
-"""Changing a shot's words, or a voiceover line, from the page.
+"""Changing the script from the page: a shot's words, a voiceover line, the story, or all of it.
 
 The script stays the only copy of them.
 """
@@ -9,8 +9,8 @@ from pathlib import Path
 from mstudio.approvals import hashes, plan_scope, read_approval, write_approval
 from mstudio.files import write
 from mstudio.problem import ParseError, StudioError
-from mstudio.script import with_line, with_words
-from mstudio.series import SERIES_DIR, plan_episode
+from mstudio.script import with_line, with_story, with_words
+from mstudio.series import SERIES_DIR, check_script, plan_episode
 
 
 def save_words(
@@ -38,6 +38,26 @@ def save_line(
     if (shot, was) not in {(v.shot, v.text) for v in lines}:
         raise StudioError(f"{shot}'s voiceover was changed outside this page. Look at it again")
     _save(episode, lambda text: with_line(text, shot, was, words), keep, root)
+
+
+def save_story(episode: str, was: str, words: str, keep: bool, root: Path = SERIES_DIR) -> None:
+    """Put a new telling of the story in script.md. The shots are not changed by it."""
+    if plan_episode(episode, root).episode.story != was:
+        raise StudioError("the story was changed outside this page. Look at it again")
+    _save(episode, lambda text: with_story(text, words), keep, root)
+
+
+def save_script(episode: str, was: str, words: str, keep: bool, root: Path = SERIES_DIR) -> None:
+    """Replace all of script.md, if what replaces it would pass every check."""
+    words = words.replace("\r\n", "\n").rstrip() + "\n"
+
+    def change(text: str) -> str:
+        if text != was:
+            raise StudioError("the script was changed outside this page. Look at it again")
+        check_script(episode, words, root)
+        return words
+
+    _save(episode, change, keep, root)
 
 
 def _save(episode: str, change: Callable[[str], str], keep: bool, root: Path) -> None:

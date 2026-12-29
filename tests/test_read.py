@@ -1,4 +1,4 @@
-"""The storyboard: every opening and every line, before a clip is paid for."""
+"""Hearing an episode before a clip is paid for: every line read aloud."""
 
 import json
 import threading
@@ -8,7 +8,6 @@ from fastapi.testclient import TestClient
 
 from mstudio.approvals import hashes, plan_scope, write_approval
 from mstudio.server import create_app
-from mstudio.starts import choose_start
 
 NAME = "sample/s01e01"
 ONE = f"/api/episode/{NAME}"
@@ -34,10 +33,6 @@ def read(web) -> dict:
     while (job := web.get("/api/job").json())["running"]:
         threading.Event().wait(0.01)
     return job
-
-
-def step(web, key: str) -> dict:
-    return next(s for s in web.get(ONE).json()["steps"] if s["key"] == key)
 
 
 def said(web) -> list[tuple]:
@@ -76,25 +71,3 @@ def test_nothing_is_read_without_an_approval_or_a_voice(web, fake, root):
     (root / "sample/voices.json").write_text('{"MARA": "iris", "JOEL-40": "rex"}')
     assert "no approved plan" in read(web)["error"]
     assert fake.paid == []
-
-
-def test_the_step_is_done_when_every_shot_has_an_opening(web, root):
-    assert not step(web, "board")["done"]
-    shots = [s["id"] for s in web.get(ONE).json()["shots"]]
-    stills = root / "sample/season-01/e01/takes/stills" / shots[0]
-    stills.mkdir(parents=True)
-    (stills / "1.json").write_text('{"url": "/x"}')
-    (stills / "1.png").write_bytes(b"picture")
-    choose_start(NAME, shots[0], "still", 1, root)
-    for shot in shots[1:-1]:
-        choose_start(NAME, shot, "last", root=root)
-    assert not step(web, "board")["done"]
-    choose_start(NAME, shots[-1], "last", root=root)
-    assert step(web, "board")["done"]
-
-
-def test_an_episode_with_a_clip_is_past_it(web, root):
-    take = root / "sample/season-01/e01/takes/E01-S01"
-    take.mkdir(parents=True)
-    (take / "1.json").write_text('{"status": "done"}')
-    assert step(web, "board")["done"]

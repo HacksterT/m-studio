@@ -70,17 +70,19 @@ scripts/m-studio-start.sh     # builds it, starts it and opens http://127.0.0.1:
 scripts/m-studio-stop.sh
 ```
 
-It follows an episode through six steps: cast, plan and budget, storyboard, shots, cut, release. Each button does what the matching command below does, so the page and the commands can be mixed. The green bar says what to do next, and the button that moves a step forward is at its end. Buttons that spend show their price and stay off until Troy approves a limit on the page or with `mstudio approve`.
+It follows an episode through six steps: story, cast, plan and budget, scenes, cut, release. A scene there is what the script and the commands call a shot. Each button does what the matching command below does, so the page and the commands can be mixed. The green bar says what to do next, and the button that moves a step forward is at its end. Buttons that spend show their price and stay off until Troy approves a limit on the page or with `mstudio approve`.
 
 The button at the top says whether media-services is connected. The scripts never start or stop it. Without it the page works, apart from making new pictures, clips and voiceover. Starting or stopping leaves a studio alone while it is busy with a job.
 
+The Story step is for reading. It lists the season's episodes to go through in order, and shows one as its script tells it, then scene by scene with each prompt, voiceover line and word on screen. All of it can be edited there, a piece at a time or as the whole script, which is checked before it is saved. The script tells an episode twice, as a story and as shots, and only the shots are made, so the page lists any line that one has and the other does not. "This story is right" is kept in the episode's `story.json`. It allows no spending, and later edits leave it.
+
 The Cast step opens with the characters as `bible.md` describes them, read from its `## Characters` section, where each `###` heading begins with the name. It also lets each voice be heard saying a line from the episode before it is chosen. Clips take only media-services' built-in voices, and the voiceover can use a custom one.
 
-The Storyboard step shows every shot's opening picture in order, and plays them for as long as each shot will run, with its lines read aloud. A reading costs under a cent and never reaches the cut. It is there to find what is wrong while changing it costs cents. A shot can be rendered without it.
+The Scenes step makes the episode one scene at a time: what happens in it, how you get to it, and its clip. It can also play the whole episode from its opening pictures with the lines read aloud, to find what is wrong while changing it costs cents. A reading costs under a cent and never reaches the cut.
 
-In the Storyboard and Shots steps each shot can start from its portraits and place, from a new still, or from the last frame of the shot before. When that one is somewhere else, as a flashback is, the last frame of the nearest earlier shot in the same place is offered too. A new still has its own prompt there, for the one moment it shows, and only the people it names are drawn from their portraits. The frame is shown before the shot is paid for. The choice is kept in the episode's `starts.json`, and `mstudio shoot` follows it.
+Each scene can start from its portraits and place, from a new still, or from the last frame of the one before. The page shows what each would open on, and says which usually suits, from whether the place in `Refs` changed. It cannot tell that time has passed. When that one is somewhere else, as a flashback is, the last frame of the nearest earlier shot in the same place is offered too. A new still has its own prompt there, for the one moment it shows, and only the people it names are drawn from their portraits. The frame is shown before the shot is paid for. The choice is kept in the episode's `starts.json`, and `mstudio shoot` follows it.
 
-A shot's words can be edited there too, which changes `script.md`. Saving approves the same limit again if it was in force, as the button says.
+Saving an edit changes `script.md`, and approves the same limit again if it was in force, as the button says.
 
 An agent can leave a better wording there, for a shot or for its still, and why. It changes nothing until Troy uses it, edits it or dismisses it:
 

@@ -5,7 +5,7 @@ import pytest
 from mstudio.approvals import hashes, plan_scope, read_approval, write_approval
 from mstudio.problem import StudioError
 from mstudio.series import plan_episode
-from mstudio.words import save_line, save_words
+from mstudio.words import save_line, save_script, save_story, save_words
 
 ONE, SHOT = "sample/s01e01", "E01-S04"
 NEW = "Close-up on Mara's hands as she tears the envelope open and lets it fall."
@@ -110,4 +110,57 @@ def test_a_voiceover_line_that_cannot_be_saved_is_left(root, script, scope, shot
     with pytest.raises(StudioError, match=why):
         save_line(ONE, shot, was, typed, True, root)
     assert script.read_text() == before
+    assert read_approval(scope).holds
+
+
+def story(root) -> str:
+    return plan_episode(ONE, root).episode.story
+
+
+def test_the_story_is_changed_and_nothing_else(root, script, scope):
+    write_approval(scope, 30, hashes(scope))
+    before, was = script.read_text(), story(root)
+    told = "Night. Mara burns the letter.\n\n> **MARA:** He kept it."
+    save_story(ONE, was, f"\n{told}  \n\n", True, root)
+    assert story(root) == told
+    assert script.read_text() == before.replace(was, told)
+    assert read_approval(scope).holds
+    save_story(ONE, told, was, False, root)
+    assert script.read_text() == before
+
+
+@pytest.mark.parametrize(
+    ("typed", "why"),
+    [
+        (" \n", "would be empty"),
+        ('She leaves.\n\n## VO\n\n- S05: "More."', "another part of the script"),
+        ("She leaves.\n\n## Later", "unknown section"),
+    ],
+)
+def test_a_story_that_would_break_the_script_is_refused(root, script, typed, why):
+    before = script.read_text()
+    with pytest.raises(StudioError, match=why):
+        save_story(ONE, story(root), typed, False, root)
+    with pytest.raises(StudioError, match="changed outside this page"):
+        save_story(ONE, "what it said before", "New words.", False, root)
+    assert script.read_text() == before
+
+
+def test_the_whole_script_is_checked_before_it_is_saved(root, script, scope):
+    write_approval(scope, 30, hashes(scope))
+    before = script.read_text()
+    for old, new, why in (
+        ("Refs: MARA, KITCHEN", "Refs: MARA, CELLAR", "CELLAR, which assets.md does not define"),
+        ("# Episode 1:", "# Episode 2:", "in the folder e01"),
+        ("- S05:", "- S25:", "which is not a shot here"),
+    ):
+        with pytest.raises(StudioError, match=why):
+            save_script(ONE, before, before.replace(old, new), True, root)
+    with pytest.raises(StudioError, match="changed outside this page"):
+        save_script(ONE, "what it said before", before, True, root)
+    assert script.read_text() == before
+    assert read_approval(scope).holds
+    longer = before.replace("**E01-S01** · 5s", "**E01-S01** · 8s")
+    save_script(ONE, before, longer.replace("\n", "\r\n"), True, root)
+    assert script.read_text() == longer
     assert read_approval(scope).holds

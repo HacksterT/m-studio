@@ -60,15 +60,29 @@ def start_of(folder: Path, plan: Plan, shot: str) -> Start | None:
     before = how.get("of") or shot_before(plan, shot)
     if before not in _earlier(plan, shot):
         return Start("last", f"{before}", None, f"{before} does not come before it any more")
-    take = read_picks(folder).get(before, {}).get("take")
+    return end_of(folder, before)
+
+
+def end_of(folder: Path, shot: str) -> Start:
+    """How a shot ends, for another to open on: the last frame of its chosen take."""
+    take = read_picks(folder).get(shot, {}).get("take")
     if not take:
-        return Start("last", f"{before}", None, f"{before} has no take chosen yet")
+        return Start("last", shot, None, f"{shot} has no take chosen yet")
     try:
-        frame = last_frame(folder, before, take)
-        waits = None if frame else f"{before} take {take} is not on this Mac"
+        frame = last_frame(folder, shot, take)
+        waits = None if frame else f"{shot} take {take} is not on this Mac"
     except StudioError:  # one bad clip must not close the page
-        frame, waits = None, f"{before} take {take} cannot be read"
-    return Start("last", f"{before} take {take}", frame, waits)
+        frame, waits = None, f"{shot} take {take} cannot be read"
+    return Start("last", f"{shot} take {take}", frame, waits)
+
+
+def same_place(plan: Plan, shot: Shot, assets: Assets) -> bool | None:
+    """Whether a shot stays where the one before it was. None if either names no place."""
+    before = next((p.shot for p in plan.shots if p.shot.id == shot_before(plan, shot.id)), None)
+    if before is None or _flashback(before) != _flashback(shot):
+        return False
+    here, there = set(shot.refs) & assets.places, set(before.refs) & assets.places
+    return bool(here & there) if here and there else None
 
 
 def shot_before(plan: Plan, shot: str) -> str | None:

@@ -157,6 +157,16 @@ def plan_episode(name: str, root: Path = SERIES_DIR) -> Plan:
     )
 
 
+def check_script(name: str, text: str, root: Path = SERIES_DIR) -> None:
+    """Refuse text that would not do as an episode's script.md."""
+    folder = episode_dir(name, root)
+    found: list[str] = []
+    assets, refs = _read_assets(folder.parent.parent, root, found)
+    _read_episode(folder, assets, refs, root, found, text)
+    if found:
+        raise CheckFailed(found)
+
+
 def _read_assets(folder: Path, root: Path, found: list[str]) -> tuple[Assets | None, Refs | None]:
     assets = _parse(folder / "assets.md", parse_assets, root, found)
     refs = _parse(folder / "refs.json", parse_refs, root, found)
@@ -167,10 +177,16 @@ def _read_assets(folder: Path, root: Path, found: list[str]) -> tuple[Assets | N
 
 
 def _read_episode(
-    folder: Path, assets: Assets | None, refs: Refs | None, root: Path, found: list[str]
+    folder: Path,
+    assets: Assets | None,
+    refs: Refs | None,
+    root: Path,
+    found: list[str],
+    text: str | None = None,
 ) -> Episode | None:
+    """`text` is read as the script in place of the file's own."""
     path = folder / "script.md"
-    episode = _parse(path, parse_episode, root, found)
+    episode = _parse(path, parse_episode, root, found, text)
     if not episode:
         return None
     problems = check_episode(episode)
@@ -198,12 +214,12 @@ def _read_episode(
     return episode
 
 
-def _parse(path: Path, parse, root: Path, found: list[str]):
+def _parse(path: Path, parse, root: Path, found: list[str], text: str | None = None):
     if not path.is_file():
         found.append(f"{_shown(path, root)}: is missing")
         return None
     try:
-        return parse(path.read_text("utf-8"))
+        return parse(path.read_text("utf-8") if text is None else text)
     except ParseError as e:
         _report(path, e.problems, root, found)
         return None

@@ -244,10 +244,13 @@ def test_a_scene_picks_up_where_it_stopped_after_an_interruption(root, fake, fil
     script.write_text(text.replace("Refs: MARA, JOEL-40, KITCHEN", "Refs: MARA, JOEL-40, PORCH"))
     scope = plan_scope(ONE, root)
     write_approval(scope, 30, hashes(scope))
-    assert shown(root, fake, "E01-S03")["start"]["lasts"] == ["E01-S02"]
+    ends = shown(root, fake, "E01-S03")["start"]["ends"]
+    assert [end["shot"] for end in ends] == ["E01-S02"]
     filmed("E01-S01")
     filmed("E01-S02")
-    assert shown(root, fake, "E01-S03")["start"]["lasts"] == ["E01-S02", "E01-S01"]
+    ends = shown(root, fake, "E01-S03")["start"]["ends"]
+    assert [end["shot"] for end in ends] == ["E01-S02", "E01-S01"]
+    assert all(end["url"] or end["waits"] for end in ends)
 
     choose_start(ONE, "E01-S03", "last", root=root, of="E01-S01")
     assert read_starts(folder) == {"E01-S03": {"from": "last", "of": "E01-S01"}}
@@ -268,3 +271,10 @@ def test_a_scene_picks_up_where_it_stopped_after_an_interruption(root, fake, fil
     (folder / "starts.json").write_text('{"E01-S03": {"from": "last", "of": "E01-S99"}}')
     start = shown(root, fake, "E01-S03")["start"]
     assert start["waits"] == "E01-S99 does not come before it any more"
+
+
+def test_whether_a_scene_stays_where_the_one_before_it_was(root, fake):
+    starts = [s["start"] for s in show_episode(ONE, fake.media(), root)["shots"]]
+    assert [s["before"] for s in starts[:2]] == [None, "E01-S01"]
+    # The first has none before it, 4 and 5 are of a prop in no named place, and 6 is a flashback.
+    assert [s["same_place"] for s in starts] == [False, True, True, None, None, False]

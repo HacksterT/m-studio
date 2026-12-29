@@ -1,4 +1,4 @@
-export type StepKey = "cast" | "plan" | "board" | "shots" | "cut" | "release";
+export type StepKey = "story" | "cast" | "plan" | "scenes" | "cut" | "release";
 
 export interface Gate {
   state: "none" | "approved" | "withdrawn";
@@ -46,8 +46,11 @@ export interface Shot {
   /** For what happens in it, and for its opening still. */
   suggested: { shot: Suggestion | null; still: Suggestion | null };
   audio: string;
+  /** Who is in it, and where it is, for reading. */
+  who: string[];
+  place: string[];
   lines: [string, string][];
-  /** The same lines read for the storyboard, where they were. */
+  /** The same lines read aloud to play the episode through, where they were. */
   readings: { who: string; words: string; url: string | null; seconds: number | null; price: number }[];
   sent: string | null;
   pictures: string[];
@@ -79,9 +82,13 @@ export interface Start {
   url: string | null;
   /** Why there is no frame yet. */
   waits: string | null;
-  /** The shot whose last frame it opens on, and those whose last frame is offered. */
+  /** The shot whose last frame it opens on. */
   last: string | null;
-  lasts: string[];
+  /** The shots whose last frame is offered, with that frame, or why there is none yet. */
+  ends: { shot: string; url: string | null; waits: string | null }[];
+  /** The shot before it, and whether that is in the same place. Null if the script does not say. */
+  before: string | null;
+  same_place: boolean | null;
   stills: { number: number; url: string }[];
   still: number | null;
   still_from: string[];
@@ -102,6 +109,20 @@ export interface Cut {
   released: string | null;
 }
 
+export interface Story {
+  jot: string | null;
+  hook: string | null;
+  text: string;
+  /** Lines only the story has, and lines only the scenes have, each with who says it. */
+  untold: [string, string][];
+  unwritten: [string, string][];
+  on_screen: { shot: string | null; words: string }[];
+  verses: { words: string; reference: string }[];
+  end_card: string | null;
+  /** The whole of script.md. */
+  script: string;
+}
+
 export interface Episode {
   name: string;
   series: string;
@@ -110,6 +131,9 @@ export interface Episode {
   seconds: number;
   media_off: string | null;
   steps: { key: StepKey; label: string; done: boolean; now: boolean }[];
+  /** Every episode of the season, in order. */
+  season: { name: string; number: number; title: string; hook: string | null; settled: boolean }[];
+  story: Story;
   gates: { refs: Gate; plan: Gate; cut: Gate };
   /** The bible's characters, those in this episode first. */
   people: Person[];

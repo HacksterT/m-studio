@@ -33,17 +33,28 @@ from mstudio.series import (
 )
 from mstudio.shoot import Ready, Shoot, prepare
 from mstudio.spend import Budget
-from mstudio.starts import STILLS, last_of, lasts, still_base, still_words, stills
+from mstudio.starts import (
+    STILLS,
+    end_of,
+    last_of,
+    lasts,
+    same_place,
+    shot_before,
+    still_base,
+    still_words,
+    stills,
+)
+from mstudio.story import is_settled, read_season, tell
 from mstudio.suggest import suggested
 from mstudio.timeline import FILE as TIMELINE
 from mstudio.timeline import voice_files
 from mstudio.vo import find_sound, heard_file
 
 STEPS = (
+    ("story", "Story"),
     ("cast", "Cast"),
     ("plan", "Plan and budget"),
-    ("board", "Storyboard"),
-    ("shots", "Shots"),
+    ("scenes", "Scenes"),
     ("cut", "Cut"),
     ("release", "Release"),
 )
@@ -91,12 +102,10 @@ def show_episode(name: str, media: Media, root: Path = SERIES_DIR) -> dict:
         "cut": _gate(cut_scope(name, root), None),
     }
     done = {
+        "story": is_settled(name, root),
         "cast": all(p["state"] == "chosen" for p in pictures) and not voiceless,
         "plan": gates["plan"]["state"] == "approved",
-        # Once a clip is made the board has done its work, or was passed over.
-        "board": any(s["takes"] for s in shots)
-        or all(s["start"]["url"] or s["start"]["kind"] == "last" for s in shots),
-        "shots": all(s["chosen"] for s in shots),
+        "scenes": all(s["chosen"] for s in shots),
         "cut": cut["video"] is not None,
         "release": cut["released"] is not None,
     }
@@ -112,6 +121,9 @@ def show_episode(name: str, media: Media, root: Path = SERIES_DIR) -> dict:
             {"key": k, "label": label, "done": done[k], "now": k == now} for k, label in STEPS
         ],
         "gates": gates,
+        "season": read_season(name, root),
+        "story": tell(plan.episode, [line for shot in shots for line in shot["lines"]])
+        | {"script": (folder / "script.md").read_text("utf-8")},
         "people": _people(root / series, plan, cast),
         "cast": pictures,
         "voiceless": voiceless,
@@ -192,11 +204,16 @@ def label_of(name: str, character: str | None) -> str:
     """A picture's name for reading: JOEL-40-front is "Joel, 40: front portrait"."""
     if not character or not name.startswith(f"{character}-"):
         return name.replace("-", " ").capitalize()
-    who = [w if w.isdigit() else w.capitalize() for w in character.split("-")]
-    age = f", {who.pop()}" if who[-1].isdigit() and len(who) > 1 else ""
     view, *rest = name.removeprefix(f"{character}-").split("-")
     more = f" ({' '.join(rest)})" if rest else ""
-    return f"{' '.join(who)}{age}: {VIEWS.get(view, view)}{more}"
+    return f"{spell(character)}: {VIEWS.get(view, view)}{more}"
+
+
+def spell(tag: str) -> str:
+    """A tag for reading: JOEL-40 is "Joel, 40"."""
+    who = [w if w.isdigit() else w.capitalize() for w in tag.split("-")]
+    age = f", {who.pop()}" if who[-1].isdigit() and len(who) > 1 else ""
+    return f"{' '.join(who)}{age}"
 
 
 def _shots(
@@ -238,6 +255,8 @@ def _shots(
                 "cautions": cautions(shot.plan.shot),
                 "suggested": suggested(run.reel.folder, shot.plan.shot),
                 "audio": shot.plan.shot.audio,
+                "who": [spell(t) for t in shot.plan.shot.refs if t in cast.characters],
+                "place": [spell(t) for t in shot.plan.shot.refs if t in cast.assets.places],
                 "lines": [list(line) for line in shot.prompt.lines] if shot.prompt else [],
                 "readings": _readings(
                     root / run.plan.name.split("/")[0], shot, voices, prices, root
@@ -261,7 +280,7 @@ def _shots(
 def _readings(
     series: Path, shot: Ready, voices: dict[str, str], prices: Prices | None, root: Path
 ) -> list[dict]:
-    """Each spoken line as the storyboard plays it, in the character's voice if it was read."""
+    """Each spoken line as the play-through has it, in the character's voice if it was read."""
     found = []
     for tag, line in shot.prompt.lines if shot.prompt else ():
         sound = heard_file(series, voices.get(tag, ""), line)
@@ -290,7 +309,17 @@ def _start(run: Shoot, shot: Ready, cast: Cast, prices: Prices | None, root: Pat
         "url": file_url(start.picture, root) if start and start.picture else None,
         "waits": start.waits if start else None,
         "last": last_of(folder, run.plan, shot.id),
-        "lasts": lasts(folder, run.plan, words, cast.assets),
+        "ends": [
+            {
+                "shot": end,
+                "url": file_url(found.picture, root) if found.picture else None,
+                "waits": found.waits,
+            }
+            for end in lasts(folder, run.plan, words, cast.assets)
+            for found in [end_of(folder, end)]
+        ],
+        "before": shot_before(run.plan, shot.id),
+        "same_place": same_place(run.plan, words, cast.assets),
         "stills": [
             {"number": s.number, "url": file_url(s.picture, root)}
             for s in stills(folder, shot.id)

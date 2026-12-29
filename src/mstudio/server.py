@@ -37,11 +37,12 @@ from mstudio.series import SERIES_DIR, plan_episode, read_cast, series_dir
 from mstudio.shoot import pick as pick_take
 from mstudio.shoot import prepare, shoot
 from mstudio.starts import choose_start, make_stills
+from mstudio.story import settle
 from mstudio.suggest import dismiss
 from mstudio.timeline import update_timeline
 from mstudio.vo import SOUNDS, find_sound, make_voiceover, read_lines, set_aside
 from mstudio.voices import audition, choose_voice, open_voices
-from mstudio.words import save_line, save_words
+from mstudio.words import save_line, save_script, save_story, save_words
 
 PORT = 12290
 UI = Path(__file__).resolve().parents[2] / "ui" / "dist"
@@ -113,11 +114,11 @@ class Pick(BaseModel):
 
 
 class Words(BaseModel):
-    name: str
+    name: str = ""  # the shot, if it is one of its
     was: str  # the words that were on screen
     words: str
     keep: bool  # approve the same limit for the script as it will be
-    voiceover: bool = False  # the shot's voiceover, not what happens in it
+    kind: Literal["shot", "voiceover", "story", "script"] = "shot"
 
 
 class Dismiss(BaseModel):
@@ -257,9 +258,9 @@ def create_app(
         shots = show_episode(name, media(), root)["shots"]
         only = () if again else tuple(s["id"] for s in shots if s["chosen"] is None)
         if not again and not only:
-            raise StudioError("every shot has a take chosen, so there is nothing to render")
+            raise StudioError("every scene has a take chosen, so there is nothing to render")
         run = prepare(name, only=only, again=again, root=root)
-        title = f"Rendering {', '.join(again)}" if again else "Rendering the shots"
+        title = f"Rendering {', '.join(again)}" if again else "Rendering the scenes"
 
         def work(say: Say) -> None:
             try:
@@ -274,9 +275,19 @@ def create_app(
         if desk.running:
             raise StudioError(f"still busy: {desk.running.title}. Change the words after it")
         with saving:
-            save = save_line if body.voiceover else save_words
-            save(f"{series}/{episode}", body.name, body.was, body.words, body.keep, root)
-        return {"saved": body.name}
+            name, change = f"{series}/{episode}", (body.was, body.words, body.keep, root)
+            if body.kind in ("story", "script"):
+                (save_story if body.kind == "story" else save_script)(name, *change)
+            else:
+                save = save_line if body.kind == "voiceover" else save_words
+                save(name, body.name, *change)
+        return {"saved": body.kind}
+
+    @app.post("/api/episode/{series}/{episode}/settle")
+    def settle_(series: str, episode: str) -> dict:
+        plan_episode(f"{series}/{episode}", root)
+        settle(f"{series}/{episode}", root)
+        return {"settled": True}
 
     @app.post("/api/episode/{series}/{episode}/dismiss")
     def dismiss_(series: str, episode: str, body: Dismiss) -> dict:
@@ -319,7 +330,7 @@ def create_app(
 
     @app.post("/api/episode/{series}/{episode}/read")
     def read(series: str, episode: str) -> Job:
-        """Everything that is said, for the storyboard. The voiceover is the one the cut uses."""
+        """Everything that is said, to play an episode through. The voiceover is the cut's own."""
         name = f"{series}/{episode}"
 
         def work(say: Say) -> None:

@@ -28,6 +28,7 @@ This was parked as F06-S01 after the first real episode, and is too big for one 
 | F07-S04 | Check what is said in a take | Must-Have | Done |
 | F07-S05 | One more take by itself | Nice-to-Have | Waits for two episodes |
 | F07-S06 | Read a season for what does not hold | Should-Have | Done |
+| F07-S07 | Read the story first, then make it scene by scene | Must-Have | Done |
 
 A story's file is in `backlog/` until it is started and `completed/` once it is done.
 

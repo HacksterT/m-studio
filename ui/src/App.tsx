@@ -1,15 +1,17 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Episode, get, type Job, type Link, post, put, type Series, type StepKey } from "./api";
+import { named } from "./names";
 import { nextFor } from "./next";
 import { StudioContext } from "./parts";
-import { Cast, CutStep, PlanStep, Release, Shots } from "./steps";
-import { Board } from "./storyboard";
+import { Scenes } from "./scenes";
+import { Cast, CutStep, PlanStep, Release } from "./steps";
+import { StoryStep } from "./story";
 
 const STEP: Record<StepKey, () => ReactNode> = {
+  story: StoryStep,
   cast: Cast,
   plan: PlanStep,
-  board: Board,
-  shots: Shots,
+  scenes: Scenes,
   cut: CutStep,
   release: Release,
 };
@@ -69,6 +71,12 @@ export function App() {
       setLink({ up: false, url: "", why: "The studio itself is not answering" });
     }
   }, []);
+
+  // A title can be changed in the story.
+  const title = episode?.title;
+  useEffect(() => {
+    if (title) get<Series[]>("/api/series").then(setSeries).catch(fail);
+  }, [title]);
 
   // The first series that is not the sample opens first.
   useEffect(() => {
@@ -184,7 +192,7 @@ export function App() {
         </label>
         <label>
           <span>Episode</span>
-          <select value={name ?? ""} onChange={(e) => (location.hash = `#/${e.target.value}`)}>
+          <select value={name ?? ""} onChange={(e) => (location.hash = `#/${e.target.value}${here === "story" ? "/story" : ""}`)}>
             {current?.episodes.map((e, i) => (
               <option key={e.name} value={e.name}>
                 {i + 1}. {e.title}
@@ -226,7 +234,7 @@ export function App() {
         )}
         {problem && (
           <div className="problem" role="alert">
-            <p>{problem}</p>
+            <p>{named(problem)}</p>
             <button type="button" className="link" onClick={() => setProblem(null)}>
               Dismiss
             </button>
@@ -306,12 +314,12 @@ function JobBar({ job, onClose }: { job: Job; onClose: () => void }) {
       <details open={state === "failed" || undefined}>
         <summary>
           <strong>
-            {job.title}
+            {named(job.title)}
             {state === "running" ? "…" : state === "failed" ? ": stopped" : ": finished"}
           </strong>
-          <span role="status">{job.error ?? last ?? (job.running ? "Starting" : "")}</span>
+          <span role="status">{named(job.error ?? last ?? (job.running ? "Starting" : ""))}</span>
         </summary>
-        <pre>{[...lines, ...(job.error ? [job.error] : [])].join("\n")}</pre>
+        <pre>{named([...lines, ...(job.error ? [job.error] : [])].join("\n"))}</pre>
       </details>
       {!job.running && (
         <button type="button" className="link" onClick={onClose}>
