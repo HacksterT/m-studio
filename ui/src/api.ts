@@ -61,6 +61,7 @@ export interface Start {
   stills: { number: number; url: string }[];
   still: number | null;
   still_from: string[];
+  still_words: string;
   still_price: number;
 }
 

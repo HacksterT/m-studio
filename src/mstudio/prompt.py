@@ -6,7 +6,7 @@ whoever finishes the cut.
 """
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import zip_longest
 
 from mstudio.assets import Assets, Refs, pictures_for
@@ -92,12 +92,20 @@ def write_prompt(shot: Shot, assets: Assets, refs: Refs, framed: bool = False) -
     return ShotPrompt(text, tuple(pictures), speakers, tuple(lines), notes, said)
 
 
-def write_still(shot: Shot, assets: Assets, refs: Refs, framed: bool) -> tuple[str, list[str]]:
+def write_still(
+    shot: Shot, assets: Assets, refs: Refs, framed: bool, words: str | None = None
+) -> tuple[str, list[str]]:
     """What the image model is sent for a shot's opening still, and the pictures it cites.
 
     With `framed`, <IMAGE_0> is a frame of an earlier shot in the same place, and stands for it.
     Spoken words are left out, since an image model writes them on the picture.
+
+    `words` say what the still shows. Without them it is told the whole shot, and may draw any
+    moment of it. Only the people they name are cited, since one who is cited is drawn.
     """
+    flashback = re.match(r"Flashback\b", _without_notes(shot.prompt))
+    if words is not None:
+        shot = replace(shot, prompt=words, refs=_only_named(shot.refs, words, assets.characters))
     unquoted, _ = _spoken(shot, _without_notes(shot.prompt), _names(assets), [])
     named = any(re.search(rf"\b{name}\b", unquoted) for name in _names(assets))
     tags = [tag for tag in shot.refs if not (framed and tag in assets.places)]
@@ -129,12 +137,30 @@ def write_still(shot: Shot, assets: Assets, refs: Refs, framed: bool) -> tuple[s
             intro.append(f"The {_person(own, assets)} in {cited} is {_name(tag)}.")
         else:
             intro.append(f"The {_person(own, assets)} is the one in {cited}.")
-    moment = "One photograph, of the first moment of this shot, before anyone speaks:"
+    moment = "One photograph:"
+    if words is None:
+        moment = "One photograph, of the first moment of this shot, before anyone speaks:"
     look = [assets.style]
-    if assets.flashback and re.match(r"Flashback\b", unquoted):
+    if assets.flashback and flashback:
         look.append(assets.flashback)
-    words = re.sub(r"\s+", " ", unquoted).strip()
-    return "\n\n".join([" ".join(intro), f"{moment} {words}", " ".join(look)]), pictures
+    shown = re.sub(r"\s+", " ", unquoted).strip()
+    return "\n\n".join([" ".join(intro), f"{moment} {shown}", " ".join(look)]), pictures
+
+
+def _only_named(refs: tuple[str, ...], words: str, characters: frozenset[str]) -> tuple[str, ...]:
+    """A shot's refs without the characters the words leave out, or all if they name no one."""
+    people = [tag for tag in refs if tag in characters]
+    full = {_name(tag).lower() for tag in people}
+    called: dict[str, list[str]] = {}
+    for tag in people:
+        name = _name(tag).lower()
+        short = name.split()[-1]  # OLD-JOEL is also Joel, unless JOEL is here too
+        for each in {name} if short in full else {name, short}:
+            called.setdefault(each, []).append(tag)
+    longest_first = "|".join(sorted(map(re.escape, called), key=len, reverse=True))
+    found = re.findall(rf"\b({longest_first})\b", words.lower()) if called else []
+    named = {tag for name in found for tag in called[name]}
+    return tuple(tag for tag in refs if not named or tag in named or tag not in people)
 
 
 def _cited(first: int, count: int) -> str:

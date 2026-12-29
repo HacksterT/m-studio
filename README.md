@@ -73,7 +73,7 @@ The button at the top says whether media-services is connected. The scripts neve
 
 The Cast step opens with the characters as `bible.md` describes them, read from its `## Characters` section, where each `###` heading begins with the name. It also lets each voice be heard saying a line from the episode before it is chosen. Clips take only media-services' built-in voices, and the voiceover can use a custom one.
 
-In the Shots step each shot can start from its portraits and place, from a new still, or from the last frame of the shot before. The frame is shown before the shot is paid for. The choice is kept in the episode's `starts.json`, and `mstudio shoot` follows it.
+In the Shots step each shot can start from its portraits and place, from a new still, or from the last frame of the shot before. A new still has its own prompt there, for the one moment it shows, and only the people it names are drawn from their portraits. The frame is shown before the shot is paid for. The choice is kept in the episode's `starts.json`, and `mstudio shoot` follows it.
 
 A shot's words can be edited there too, which changes `script.md`. Saving approves the same limit again if it was in force, as the button says.
 
