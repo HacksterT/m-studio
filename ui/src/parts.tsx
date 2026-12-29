@@ -250,3 +250,34 @@ export function Viewer(props: {
     </dialog>
   );
 }
+
+export function UseTake(props: {
+  what?: "Take" | "Still";
+  number: number;
+  chosen: number | null;
+  held: boolean;
+  onUse: (take: number) => void;
+}) {
+  const used = props.number === props.chosen;
+  return (
+    <span className="use">
+      <span className="number">{props.what ?? "Take"} {props.number}</span>
+      {used ? (
+        <strong>{props.what === "Still" ? "Starts here" : "In use"}</strong>
+      ) : (
+        <button type="button" className="button choose" disabled={props.held} onClick={() => props.onUse(props.number)}>
+          {props.what === "Still" ? "Start from this" : "Use this"}
+        </button>
+      )}
+    </span>
+  );
+}
+
+export function Sent({ text }: { text: string }) {
+  return (
+    <details>
+      <summary>Exactly what is sent</summary>
+      <pre>{text}</pre>
+    </details>
+  );
+}

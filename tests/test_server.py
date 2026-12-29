@@ -72,9 +72,25 @@ def test_it_lists_every_series_and_says_what_is_wrong_with_one(web, root):
     assert "assets.md: is missing" in series["problem"]
 
 
-def test_an_episode_starts_at_its_cast(web):
-    page = show(web)
+def test_an_episode_starts_at_its_story(web, root):
+    assert now(web) == "story"
+    assert [e["settled"] for e in show(web)["season"]] == [False, False]
+    do(web, "settle")
     assert now(web) == "cast"
+    assert [e["settled"] for e in show(web)["season"]] == [True, False]
+    story = show(web)["story"]
+    do(web, "words", kind="story", was=story["text"], words="She burns it.", keep=False)
+    assert now(web) == "cast"  # settled once, and still open to change
+    changed = show(web)["story"]
+    assert changed["text"] == "She burns it."
+    script = changed["script"].replace("The Envelope", "The Letter")
+    do(web, "words", kind="script", was=changed["script"], words=script, keep=False)
+    assert show(web)["title"] == show(web)["season"][0]["title"] == "The Letter"
+
+
+def test_then_its_cast(web):
+    do(web, "settle")
+    page = show(web)
     assert page["title"] == "The Envelope"
     states = {p["name"]: p["state"] for p in page["cast"]}
     assert states["MARA-front"] == "ready"
@@ -118,13 +134,14 @@ def whole_cast(web) -> None:
 
 
 def test_from_the_cast_to_every_take_chosen(web, fake, root):
+    do(web, "settle")
     whole_cast(web)
     assert now(web) == "cast"  # nobody has a voice yet
     voices = root / "sample/voices.json"
     voices.write_text(json.dumps({"MARA": "iris", "JOEL-40": "rex", "voiceover": "leo"}))
     assert now(web) == "plan"
     assert approve(web, "plan", 20).status_code == 200
-    assert now(web) == "board"
+    assert now(web) == "scenes"
 
     do(web, "shoot", again=["E01-S01"])
     first = show(web)["shots"][0]
@@ -176,7 +193,7 @@ def test_a_voiceover_line_is_directed_on_the_page_and_sent_so(web, fake, root):
     (root / "sample/voices.json").write_text('{"voiceover": "rex"}')
     approve(web, "plan", 5)
     was, words = "I should have mailed it.", "[sigh] I should have mailed it."
-    body = {"name": "E01-S05", "was": was, "words": words, "keep": True, "voiceover": True}
+    body = {"name": "E01-S05", "was": was, "words": words, "keep": True, "kind": "voiceover"}
     do(web, "words", **body)
     assert show(web)["gates"]["plan"]["state"] == "approved"
     assert [v["words"] for v in show(web)["cut"]["voiceover"]] == [words]

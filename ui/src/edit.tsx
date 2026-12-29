@@ -1,5 +1,6 @@
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { get, putJson } from "./api";
+import { named, sceneName } from "./names";
 import { useStudio } from "./parts";
 import {
   changeNote, changeShot, leaveOut, moveShot, type Music, NOTE, type Note, playing, putBack, round,
@@ -206,12 +207,12 @@ export function Editor(props: { ref: Ref<EditorHandle>; cutting: boolean; ready:
           Before it can be cut:
           <ul>
             {problems.map((p) => (
-              <li key={p}>{p}</li>
+              <li key={p}>{named(p)}</li>
             ))}
           </ul>
         </div>
       )}
-      <ol className="strip" aria-label="Shots, in order">
+      <ol className="strip" aria-label="Scenes, in order">
         {draft.shots.map((s) => (
           <li key={s.id}>
             <button
@@ -223,7 +224,7 @@ export function Editor(props: { ref: Ref<EditorHandle>; cutting: boolean; ready:
               }}
             >
               <Thumb file={opened.clips[s.id]} at={s.start} />
-              <strong>{s.id}</strong>
+              <strong>{sceneName(s.id)}</strong>
               <span>{round(playing(s, length(s.id)), 1)} s</span>
             </button>
           </li>
@@ -242,7 +243,7 @@ export function Editor(props: { ref: Ref<EditorHandle>; cutting: boolean; ready:
                 setChosen(s.id);
               }}
             >
-              Put {s.id} back
+              Put {sceneName(s.id)} back
             </button>
           ))}
         </p>
@@ -365,7 +366,7 @@ function ShotEditor(props: {
               onPause={() => setOn(false)}
             />
           ) : (
-            <p className="none">Choose a take in Shots to see it here</p>
+            <p className="none">Choose a take in Scenes to see it here</p>
           )}
           {shot.vo.map((v) => {
             const sound = opened.voices[v.file];
@@ -403,7 +404,7 @@ function ShotEditor(props: {
         <Track length={length} start={shot.start} end={end} now={now} onSeek={seek} />
         <div className="row">
           <button type="button" className="button" disabled={!file} onClick={play}>
-            {on ? "Pause" : "Play the shot"}
+            {on ? "Pause" : "Play the scene"}
           </button>
           <span className="soft time">
             {into.toFixed(1)} of {(end - shot.start).toFixed(1)} s
@@ -413,7 +414,7 @@ function ShotEditor(props: {
 
       <div className="panel">
         <header className="row">
-          <h3>{shot.id}</h3>
+          <h3>{sceneName(shot.id)}</h3>
           <button type="button" className="button small" disabled={place === 0} onClick={() => change((t) => moveShot(t, shot.id, -1))}>
             Move earlier
           </button>
@@ -451,11 +452,11 @@ function ShotEditor(props: {
               </button>
             )}
           </div>
-          <Loudness label="Loudness of the shot" value={shot.gain_db} onChange={(gain_db) => set({ gain_db }, `${shot.id} gain`)} />
+          <Loudness label="Loudness of the scene" value={shot.gain_db} onChange={(gain_db) => set({ gain_db }, `${shot.id} gain`)} />
         </fieldset>
 
         <fieldset>
-          <legend>Words on the shot</legend>
+          <legend>Words on the scene</legend>
           {left.map((n) => (
             <p key={n.words} className="note">
               The script leaves this to you: {n.words}
@@ -689,7 +690,7 @@ function NoteFields(props: {
             onChange({ seconds: e.target.value === "end" ? null : round(Math.max(0.5, Math.min(3, props.length - note.at)), 1) })
           }
         >
-          <option value="end">To the end of the shot</option>
+          <option value="end">To the end of the scene</option>
           <option value="for">For a time</option>
         </select>
       </label>
@@ -798,7 +799,9 @@ function Around({ draft, first, change }: { draft: Timeline; first: Timeline; ch
       <span>{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
         {from.map((id) => (
-          <option key={id}>{id}</option>
+          <option key={id} value={id}>
+            {sceneName(id)}
+          </option>
         ))}
       </select>
     </label>
@@ -816,7 +819,7 @@ function Around({ draft, first, change }: { draft: Timeline; first: Timeline; ch
         {draft.music.length === 0 && <p className="soft">None. The theme is not used.</p>}
         {draft.music.map((m, i) => (
           <div key={i} className="fields">
-            {pick("From shot", m.from, order.slice(0, order.indexOf(m.to) + 1), (from) => music(i, { from, at: 0 }))}
+            {pick("From", m.from, order.slice(0, order.indexOf(m.to) + 1), (from) => music(i, { from, at: 0 }))}
             <Seconds label="Into it" value={m.at} onChange={(at) => music(i, { at }, "at")} />
             {pick("To the end of", m.to, order.slice(order.indexOf(m.from)), (to) => music(i, { to }))}
             <Seconds label="Skip the first" value={m.start} onChange={(start) => music(i, { start }, "start")} />
@@ -841,7 +844,7 @@ function Around({ draft, first, change }: { draft: Timeline; first: Timeline; ch
         <h3>Sting</h3>
         {sting ? (
           <div className="fields">
-            {pick("In shot", sting.shot, order, (shot) => change((t) => ({ ...t, sting: { ...sting, shot, at: 0 } })))}
+            {pick("In", sting.shot, order, (shot) => change((t) => ({ ...t, sting: { ...sting, shot, at: 0 } })))}
             <Seconds label="Into it" value={sting.at} onChange={(at) => change((t) => ({ ...t, sting: { ...sting, at } }), "sting at")} />
             <Loudness label="Loudness" value={sting.gain_db} onChange={(gain_db) => change((t) => ({ ...t, sting: { ...sting, gain_db } }), "sting gain")} />
             <button type="button" className="link" onClick={() => change((t) => ({ ...t, sting: null }))}>

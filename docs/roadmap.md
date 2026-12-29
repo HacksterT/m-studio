@@ -9,7 +9,7 @@ The goal is a studio that makes microdramas nearly by itself, with Troy reviewin
 | **F03** | Unattended runs: approve a plan, come back to a finished cut | After two or three episodes hold up. Needs automatic checks of likeness, spoken words and stray text |
 | **F04** | Writing room: a concept becomes a bible, a season and scripts in the format here, for Troy to edit | Before the second series |
 | **F05** | Delivery into the app an episode is made for | When there is somewhere to put them |
-| **F07** | Settle it before paying: a storyboard, suggested prompts, and checks of prompts and takes | Now. It is the first part of F03 |
+| **F07** | Settle it before paying: the story read first, suggested prompts, and checks of prompts and takes | Now. It is the first part of F03 |
 
 Only F01, F02 and F07 have stories. The others are named so there is room for them, not so it builds toward them early.
 

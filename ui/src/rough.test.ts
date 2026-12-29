@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Episode } from "./api.ts";
-import { opening, plain, rough } from "./board.ts";
+import { opening, plain, rough } from "./rough.ts";
 
 const shot = (id: string, seconds: number, start: object = {}, readings: object[] = []) => ({
   id, seconds, readings, start: { kind: "fresh", url: null, last: null, ...start },

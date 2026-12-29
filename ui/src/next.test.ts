@@ -3,8 +3,8 @@ import { test } from "node:test";
 import type { Episode, Job, Shot, StepKey } from "./api.ts";
 import { nextFor, shotNow } from "./next.ts";
 
-const keys: StepKey[] = ["cast", "plan", "board", "shots", "cut", "release"];
-const labels = ["Cast", "Plan and budget", "Storyboard", "Shots", "Cut", "Release"];
+const keys: StepKey[] = ["story", "cast", "plan", "scenes", "cut", "release"];
+const labels = ["Story", "Cast", "Plan and budget", "Scenes", "Cut", "Release"];
 
 /** An episode at a step, with only what the next thing to do depends on. */
 function at(now: StepKey, change: object = {}): Episode {
@@ -42,35 +42,34 @@ test("the cast goes budget, voices, choosing, making, and on", () => {
 });
 
 test("a later step sends you back to the one that comes first", () => {
-  assert.deepEqual(nextFor(at("cast"), "shots", null), { say: "Cast comes first.", go: "cast" });
-  assert.equal(nextFor(at("cut"), "plan", null).go, "board"); // and an earlier one on
+  assert.deepEqual(nextFor(at("cast"), "scenes", null), { say: "Cast comes first.", go: "cast" });
+  assert.equal(nextFor(at("cut"), "plan", null).go, "scenes"); // and an earlier one on
 });
 
-test("the storyboard goes openings, lines, watching, and is passed once a clip is made", () => {
-  const opens = (id: string, kind: string, url: string | null = null) => ({ ...shot(id, 1, 0), start: { kind }, readings: [{ url }] });
-  const say = (shots: object[], job: Job | null = null) => nextFor(at("board", { shots }), "board", job);
-  assert.match(say([opens("S1", "still"), opens("S2", "fresh")]).say, /^S2: choose how it opens/);
-  assert.match(say([opens("S1", "still"), opens("S2", "last")]).say, /lines read/);
-  assert.match(say([opens("S1", "still")], running("read")).say, /^Wait/);
-  assert.equal(say([opens("S1", "still", "x")]).at, "rough");
-  assert.equal(say([{ ...opens("S1", "fresh"), takes: [{ url: "x" }] }]).go, "shots");
+test("the story is read, settled, and left for the next step or the next episode", () => {
+  const say = (name: string, settled: boolean) =>
+    nextFor({ ...at("story"), name, number: 2, season: [{ name: "s/s01e01", settled }, { name: "s/s01e02", settled }] } as Episode, "story", null);
+  assert.match(say("s/s01e01", false).say, /then press “This story is right”/);
+  assert.match(say("s/s01e01", true).say, /or read the next episode first/);
+  assert.equal(say("s/s01e02", true).say, "This story is settled. Go on to Cast.");
+  assert.equal(say("s/s01e02", true).go, "cast");
 });
 
-test("shots go in order, each rendered, watched and chosen before the next", () => {
-  const say = (shots: object[], job: Job | null = null) => nextFor(at("shots", { shots }), "shots", job);
-  assert.equal(say([shot("S1", 2, 0), shot("S2", 2, 0)]).say, "S1: choose how it starts, then render one take.");
+test("scenes go in order, each rendered, watched and chosen before the next", () => {
+  const say = (shots: object[], job: Job | null = null) => nextFor(at("scenes", { shots }), "scenes", job);
+  assert.equal(say([shot("S1", 2, 0), shot("S2", 2, 0)]).say, "S1: choose how you get to it, then render one take.");
   assert.match(say([shot("S1", 1, 1), shot("S2", 2, 0)]).say, /^S1: watch it, then press/);
-  assert.equal(say([shot("S1", 0, 1, 1), shot("S2", 2, 0)]).say, "S2: choose how it starts, then render one take.");
-  assert.equal(say([shot("S1", 2, 0), shot("S2", 1, 1)]).say, "S1: choose how it starts, then render one take."); // one tried out of order
+  assert.equal(say([shot("S1", 0, 1, 1), shot("S2", 2, 0)]).say, "S2: choose how you get to it, then render one take.");
+  assert.equal(say([shot("S1", 2, 0), shot("S2", 1, 1)]).say, "S1: choose how you get to it, then render one take."); // one tried out of order
   assert.equal(say([shot("S1", 0, 2, 1)]).go, "cut");
   assert.match(say([shot("S1", 2, 0)], running("stills")).say, /^Wait while the stills/);
-  assert.match(say([{ ...shot("S1", 0, 0), start: { waits: "S0 has no take chosen yet" } }]).say, /^S1: S0 has no take/);
+  assert.match(say([{ ...shot("S1", 0, 0), start: { waits: "E01-S01b has no take chosen yet" } }]).say, /^S1: scene 1b has no take/);
   const stuck = { ...shot("S1", 2, 0), problems: ["x"] };
   assert.match(say([stuck]).say, /cannot be rendered/);
 });
 
 test("while shots render, only one with all its takes is offered", () => {
-  const say = (shots: object[]) => nextFor(at("shots", { shots }), "shots", running("shoot")).say;
+  const say = (shots: object[]) => nextFor(at("scenes", { shots }), "scenes", running("shoot")).say;
   assert.match(say([shot("S1", 2, 0)]), /^Wait/);
   assert.match(say([shot("S1", 1, 1)]), /^Wait/); // its other take is coming
   assert.match(say([shot("S1", 1, 1), shot("S2", 0, 2)]), /^S2: watch it/);
@@ -78,7 +77,7 @@ test("while shots render, only one with all its takes is offered", () => {
 
 test("a take of words since changed is not one to choose", () => {
   const old = { ...shot("S1", 1, 1), takes: [{ url: "x", old: true }] } as unknown as Shot;
-  assert.match(nextFor(at("shots", { shots: [old] }), "shots", null).say, /has changed since/);
+  assert.match(nextFor(at("scenes", { shots: [old] }), "scenes", null).say, /has changed since/);
   assert.equal(shotNow([old], null), old);
 });
 
@@ -89,6 +88,7 @@ test("the cut asks for what it lacks, then to be made, watched and made again", 
   assert.match(say({ music: [{ name: "theme", url: "x" }, { name: "sting", url: null }] }).say, /Add the sting/);
   assert.equal(say({}).at, "end");
   assert.match(say({}, running("cut")).say, /^Wait/);
+  assert.match(say({}, running("shoot")).say, /^Wait/); // takes can all be chosen before they are heard
   assert.equal(say({ video: "x" }).at, "watch");
   assert.match(say({ video: "x", old: true }).say, /Make it again/);
 });

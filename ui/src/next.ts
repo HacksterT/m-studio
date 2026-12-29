@@ -1,4 +1,5 @@
 import type { Episode, Job, Shot, StepKey } from "./api.ts";
+import { named, sceneName } from "./names.ts";
 
 /** The one thing to do now, and where on the page it is done. */
 export interface Next {
@@ -18,7 +19,7 @@ export function nextFor(e: Episode, here: StepKey, job: Job | null): Next {
   const doing = job?.running && job.episode === e.name ? job.kind : null;
   if (now && place(here) > place(now.key)) return { say: `${now.label} comes first.`, go: now.key };
 
-  const next = { cast, plan, board, shots, cut, release }[here](e, doing);
+  const next = { story, cast, plan, scenes, cut, release }[here](e, doing);
   if (next) return next;
   const after = e.steps[place(here) + 1];
   if (!after) return { say: "This episode is finished." };
@@ -27,6 +28,15 @@ export function nextFor(e: Episode, here: StepKey, job: Job | null): Next {
 
 const wait = (what: string): Next => ({ say: `Wait while ${what}. There is nothing to press until then.` });
 const connect: Next = { say: "Start media-services with its own button. This page will notice." };
+
+function story(e: Episode): Next | null {
+  const at = e.season.findIndex((s) => s.name === e.name);
+  if (!e.season[at]?.settled) {
+    return { say: `Read episode ${e.number}. Change what is wrong, then press “This story is right”.`, at: "end" };
+  }
+  const more = at + 1 < e.season.length ? ", or read the next episode first" : "";
+  return { say: `This story is settled. Go on to Cast${more}.`, go: "cast" };
+}
 
 function cast(e: Episode, doing: string | null): Next | null {
   const choose = e.cast.filter((p) => p.state === "choose");
@@ -53,45 +63,34 @@ function cast(e: Episode, doing: string | null): Next | null {
 
 function plan(e: Episode): Next | null {
   if (e.gates.plan.state === "approved") return null;
-  return { say: "Read through the shots, then approve a budget at the end.", at: "budget" };
+  return { say: "See what each scene costs, then approve a budget at the end.", at: "budget" };
 }
 
-/** The openings in order, then the lines, then watching it. The step is done once each shot has an opening. */
-function board(e: Episode, doing: string | null): Next | null {
-  if (doing === "stills") return wait("the stills are made");
-  if (doing === "read") return wait("the lines are read");
-  if (e.shots.some((s) => s.takes.length > 0)) return null;
-  const shot = e.shots.find((s) => s.start.kind === "fresh");
-  if (shot) return { say: `${shot.id}: choose how it opens, or leave it and go on.`, at: "now" };
-  const silent = [...e.shots.flatMap((s) => s.readings), ...e.cut.voiceover].some((l) => !l.url);
-  if (silent) return e.media_off ? connect : { say: "Have the lines read, with the button at the end.", at: "end" };
-  return { say: "Play it through. Change any opening that is wrong, then go on to Shots.", at: "rough" };
-}
-
-/** Shots with takes to choose from, once all of a shot's takes are here. */
+/** Scenes with takes to choose from, once all of a scene's takes are here. */
 export const toChoose = (shots: Shot[], doing: string | null) =>
   shots.filter(
     (s) => s.chosen === null && s.takes.some((t) => t.url && !t.old) && (doing !== "shoot" || s.to_render === 0),
   );
 
-/** The shot to work on: the first with no take chosen, or while rendering, the first that can be chosen from. */
+/** The scene to work on: the first with no take chosen, or while rendering, the first that can be chosen from. */
 export const shotNow = (shots: Shot[], doing: string | null): Shot | undefined =>
   (doing === "shoot" ? toChoose(shots, doing)[0] : undefined) ?? shots.find((s) => s.chosen === null);
 
-function shots(e: Episode, doing: string | null): Next | null {
+function scenes(e: Episode, doing: string | null): Next | null {
   const shot = shotNow(e.shots, doing);
   if (!shot) return null;
   const ready = toChoose(e.shots, doing).includes(shot);
+  const name = sceneName(shot.id);
   if (doing === "stills") return wait("the stills are made");
   if (doing === "shoot" && !ready) return wait("it renders");
-  if (shot.problems.length > 0) return { say: `${shot.id} cannot be rendered as it is written. It says why.`, at: "now" };
-  if (ready) return { say: `${shot.id}: watch it, then press “Use this”, or pay for one more take.`, at: "now" };
+  if (shot.problems.length > 0) return { say: `${name} cannot be rendered as it is written. It says why.`, at: "now" };
+  if (ready) return { say: `${name}: watch it, then press “Use this”, or pay for one more take.`, at: "now" };
   if (e.media_off) return connect;
-  if (shot.start.waits) return { say: `${shot.id}: ${shot.start.waits}. Choose one, or another start.`, at: "now" };
+  if (shot.start.waits) return { say: named(`${shot.id}: ${shot.start.waits}. Choose one, or another way to it.`), at: "now" };
   if (shot.takes.some((t) => t.url)) {
-    return { say: `${shot.id}: it has changed since it was rendered. Pay for one more take.`, at: "now" };
+    return { say: `${name}: it has changed since it was rendered. Pay for one more take.`, at: "now" };
   }
-  return { say: `${shot.id}: choose how it starts, then render one take.`, at: "now" };
+  return { say: `${name}: choose how you get to it, then render one take.`, at: "now" };
 }
 
 /** What the cut still lacks, in the order it is asked for. */
@@ -107,6 +106,7 @@ export function lacks(e: Episode): Next | null {
 function cut(e: Episode, doing: string | null): Next | null {
   if (doing === "cut") return wait("the cut is made");
   if (doing === "voiceover") return wait("the voiceover is made");
+  if (doing === "shoot") return wait("the last takes are rendered and checked");
   const lacking = lacks(e);
   if (lacking) return lacking;
   if (!e.cut.video) return { say: "Make the cut, with the button at the end.", at: "end" };

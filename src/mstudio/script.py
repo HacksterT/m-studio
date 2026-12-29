@@ -11,6 +11,8 @@ from mstudio.problem import ParseError, Problem
 
 HEAD = re.compile(r"^# Episode (\d+): (.+)$")
 JOT = re.compile(r"^\*\*Jot:\*\*\s*([^·]+?)\s*(?:·|$)")
+HOOK = re.compile(r"\*\*Hook:\*\*\s*(.+)$")
+SPEECH = re.compile(r"^>\s*\*\*([^*]+?):?\*\*:?\s*(.+)$")
 SHOT = re.compile(
     r"^\*\*(E(\d{2})-S(\d{2})([a-z]?))\*\*\s*·\s*(\d+(?:\.\d+)?)s\s*·"
     r"\s*Refs:\s*([^·]+?)\s*·\s*Audio:\s*(.+)$"
@@ -87,6 +89,8 @@ class Episode:
     overlays: tuple[Overlay, ...]
     verses: tuple[Verse, ...]
     end_card: str | None
+    hook: str | None = None
+    story: str = ""  # what is under ## Script, as written
 
     @property
     def seconds(self) -> float:
@@ -102,7 +106,7 @@ def parse_episode(text: str) -> Episode:
     number = int(head[1])
 
     problems: list[Problem] = []
-    jot = None
+    jot = hook = None
     sections: list[tuple[str, int]] = []
     bodies: dict[str, list[tuple[int, str]]] = {}
     shots: list[tuple[re.Match, int, list[str]]] = []
@@ -131,6 +135,7 @@ def parse_episode(text: str) -> Episode:
         else:
             if section is None and jot is None and (match := JOT.match(line)):
                 jot = match[1]
+                hook = found[1].strip() if (found := HOOK.search(line)) else None
             bodies.setdefault(_kind(section), []).append((n, raw.rstrip()))
 
     for name, n in sections:
@@ -155,6 +160,8 @@ def parse_episode(text: str) -> Episode:
         overlays=_overlays(number, bodies.get("Overlays", [])),
         verses=verses,
         end_card=end_card or None,
+        hook=hook,
+        story="\n".join(t for _, t in bodies.get("Script", [])).strip(),
     )
 
 
@@ -193,6 +200,37 @@ def with_line(text: str, shot: str, line: str, words: str) -> str:
     if not without_tags(words) or parse_episode(changed) != replace(was, voiceover=wanted):
         raise ParseError([Problem(old.line, f"those words would not read as {shot}'s voiceover")])
     return changed
+
+
+def with_story(text: str, words: str) -> str:
+    """The script with what is under ## Script replaced, and nothing else in it touched."""
+    was = parse_episode(text)
+    lines = text.split("\n")
+    heads = [n for n, line in enumerate(lines) if line.strip().startswith("## ")]
+    at = next((n for n in heads if _kind(lines[n].strip()[3:].strip()) == "Script"), None)
+    words = "\n".join(line.rstrip() for line in words.splitlines()).strip()
+    if at is None or not words:
+        raise ParseError([Problem((at or 0) + 1, "the story would be empty")])
+    end = next((n for n in heads if n > at), len(lines))
+    changed = "\n".join([*lines[: at + 1], "", words, "", *lines[end:]])
+    if _unplaced(parse_episode(changed)) != replace(_unplaced(was), story=words):
+        raise ParseError([Problem(at + 1, "a line there would read as another part of the script")])
+    return changed
+
+
+def _unplaced(episode: Episode) -> Episode:
+    """The same episode without its line numbers, to tell whether only those moved."""
+    parts = {
+        name: tuple(replace(item, line=0) for item in getattr(episode, name))
+        for name in ("shots", "voiceover", "overlays", "verses")
+    }
+    return replace(episode, **parts)
+
+
+def spoken(story: str) -> list[tuple[str, str]]:
+    """Who says what in a story, from its lines like `> **MARA:** Couldn't sleep.`"""
+    found = (SPEECH.match(line.strip()) for line in story.splitlines())
+    return [(m[1].strip(), m[2].strip()) for m in found if m]
 
 
 def without_tags(words: str) -> str:
