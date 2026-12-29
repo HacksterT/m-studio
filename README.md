@@ -121,7 +121,7 @@ uv run mstudio export sample/s01e01               # copies the approved cut to o
 
 Music is found by name in the series' `audio/` folder: `theme` and `sting`, in any common sound format.
 
-A voiceover file already in the episode's `vo/` always wins, so a line recorded or made anywhere else only has to be put there as `vo/E01-S05.wav` or `.mp3`. Otherwise `vo` makes it with the `voiceover` voice in `voices.json`, which can be any voice media-services lists, a cloned one included. `--again E01-S05` makes a new reading and keeps the old one in `vo/earlier/`.
+A voiceover file already in the episode's `vo/` always wins, so a line recorded or made anywhere else only has to be put there as `vo/E01-S05.wav` or `.mp3`. Otherwise `vo` makes it with the `voiceover` voice in `voices.json`, which can be any voice media-services lists, a cloned one included. `--again E01-S05` makes a new reading and keeps the old one in `vo/earlier/`. A line can direct its voice with Grok's speech tags, as in `[sigh] I should have <soft>mailed it.</soft>`. They are sent and never captioned, and media-services refuses one it does not know before it is paid for.
 
 `timeline.json` is meant to be edited. Move a shot by moving its line. `start` and `end` trim a take, in seconds. `gain_db` makes something louder or quieter. Every time inside a shot counts from that shot's start, so nothing else needs changing. Running `timeline` again only puts in newly chosen takes.
 

@@ -21,6 +21,11 @@ OVERLAY = re.compile(r"^- S(\d{2}[a-z]?)(?:, ([^:\n]+))?: \*([^*\n]+)\*$")
 ITEM_SHOT = re.compile(r"^- S(\d{2}[a-z]?)\b")
 REFERENCE = re.compile(r"^(?:[1-3] )?[A-Z][A-Za-z ]* \d+:\d+(?:[-–,]\d+)*(?: \([A-Z]+\))?$")
 
+# What directs a voice in voiceover: [pause] at a point, <soft>words</soft> over some of them.
+# media-services keeps the list of real ones, and refuses any other before it is paid for.
+AT_A_POINT = re.compile(r"\s*\[[a-z][a-z-]*\]\s*")
+OVER_WORDS = re.compile(r"</?[a-z][a-z-]*>")
+
 SECTIONS = ("Script", "Shots", "VO", "Overlays", "Verse card", "Verse cards", "Series end card")
 
 
@@ -173,6 +178,29 @@ def with_words(text: str, shot: str, words: str) -> str:
     if problems := [p for p in check_episode(now) if p.line == at]:
         raise ParseError(problems)
     return changed
+
+
+def with_line(text: str, shot: str, line: str, words: str) -> str:
+    """The script with one voiceover line's words replaced, and nothing else in it touched."""
+    was = parse_episode(text)
+    old = next(v for v in was.voiceover if (v.shot, v.text) == (shot, line))
+    words = " ".join(words.split())
+    lines = text.split("\n")
+    start, _, _ = lines[old.line - 1].partition('"')
+    lines[old.line - 1] = f'{start}"{words}"'
+    changed = "\n".join(lines)
+    wanted = tuple(replace(v, text=words) if v == old else v for v in was.voiceover)
+    if not without_tags(words) or parse_episode(changed) != replace(was, voiceover=wanted):
+        raise ParseError([Problem(old.line, f"those words would not read as {shot}'s voiceover")])
+    return changed
+
+
+def without_tags(words: str) -> str:
+    """Voiceover as it is heard, without what directs the voice."""
+    heard = OVER_WORDS.sub("", AT_A_POINT.sub(" ", words))
+    if heard == words:
+        return words
+    return re.sub(r"\s+([,.;:!?])", r"\1", " ".join(heard.split()))
 
 
 def check_episode(episode: Episode) -> list[Problem]:

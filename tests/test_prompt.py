@@ -10,6 +10,7 @@ STYLE = (
     "Vertical 9:16 frame. Photorealistic, soft natural light, shallow depth of field."
     " No on-screen text."
 )
+LIPS = "The lips match the spoken words exactly, with natural blinking and micro-expressions."
 SCRIPT = "season-01/e01/script.md"
 
 
@@ -31,7 +32,7 @@ def test_two_people_with_two_voices(prompt):
         " <AUDIO_1>. The setting is the place in <IMAGE_5>.\n\n"
         'Medium two-shot. Joel comes in, still in his coat, and says: "You\'re up late." Mara turns'
         ' and says lightly: "Couldn\'t sleep."\n\n'
-        f"Sound: rain, dialogue.\n\n{STYLE}"
+        f"Sound: rain, dialogue.\n\n{LIPS} {STYLE}"
     )
     assert made.pictures == (
         "MARA-front", "MARA-34", "MARA-full-coat", "JOEL-40-front", "JOEL-40-full", "KITCHEN",

@@ -17,6 +17,8 @@ MAX_PROMPT = 64_000  # characters. media-services' own limit
 MAX_SOURCES = 5  # pictures the image model builds another from
 FIRST_FRAME = "<IMAGE_0> is the first frame, and the shot stays in its place and light."
 
+LIPS = "The lips match the spoken words exactly, with natural blinking and micro-expressions."
+
 NOTE = re.compile(r"\*\([^*]*\)\*")  # *(Overlay the note in the edit.)*
 QUOTE = re.compile(r'["“”]')
 SENTENCE = re.compile(r"(?<=[.!?])\s+")
@@ -72,7 +74,7 @@ def write_prompt(shot: Shot, assets: Assets, refs: Refs, framed: bool = False) -
     sound = f"Sound: {shot.audio.rstrip('.')}."
     if not shot.has_dialogue:
         sound += " No one speaks."
-    look = [assets.style]
+    look = [LIPS, assets.style] if lines else [assets.style]
     if re.match(r"Flashback\b", words):
         if assets.flashback:
             look.append(assets.flashback)

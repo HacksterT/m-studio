@@ -39,7 +39,7 @@ from mstudio.starts import choose_start, make_stills
 from mstudio.timeline import update_timeline
 from mstudio.vo import SOUNDS, find_sound, make_voiceover, set_aside
 from mstudio.voices import audition, choose_voice, open_voices
-from mstudio.words import save_words
+from mstudio.words import save_line, save_words
 
 PORT = 12290
 UI = Path(__file__).resolve().parents[2] / "ui" / "dist"
@@ -115,6 +115,7 @@ class Words(BaseModel):
     was: str  # the words that were on screen
     words: str
     keep: bool  # approve the same limit for the script as it will be
+    voiceover: bool = False  # the shot's voiceover, not what happens in it
 
 
 class PickStart(BaseModel):
@@ -258,7 +259,8 @@ def create_app(
         if desk.running:
             raise StudioError(f"still busy: {desk.running.title}. Change the words after it")
         with saving:
-            save_words(f"{series}/{episode}", body.name, body.was, body.words, body.keep, root)
+            save = save_line if body.voiceover else save_words
+            save(f"{series}/{episode}", body.name, body.was, body.words, body.keep, root)
         return {"saved": body.name}
 
     @app.post("/api/episode/{series}/{episode}/start")

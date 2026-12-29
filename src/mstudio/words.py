@@ -1,11 +1,15 @@
-"""Changing what a shot says from the page. The script stays the only copy of its words."""
+"""Changing a shot's words, or a voiceover line, from the page.
 
+The script stays the only copy of them.
+"""
+
+from collections.abc import Callable
 from pathlib import Path
 
 from mstudio.approvals import hashes, plan_scope, read_approval, write_approval
 from mstudio.files import write
 from mstudio.problem import ParseError, StudioError
-from mstudio.script import with_words
+from mstudio.script import with_line, with_words
 from mstudio.series import SERIES_DIR, plan_episode
 
 
@@ -17,16 +21,30 @@ def save_words(
     A changed script withdraws the budget's approval. `keep` is Troy approving the same limit
     again in the same press, and does nothing unless the approval held until now.
     """
-    plan, scope = plan_episode(episode, root), plan_scope(episode, root)
+    plan = plan_episode(episode, root)
     now = next((p.shot.prompt for p in plan.shots if p.shot.id == shot), None)
     if now is None:
         raise StudioError(f"{episode} has no shot {shot}")
     if now != was:
         raise StudioError(f"{shot} was changed outside this page. Look at it again")
-    approval = read_approval(scope)
-    script = scope.files[0]
+    _save(episode, lambda text: with_words(text, shot, words), keep, root)
+
+
+def save_line(
+    episode: str, shot: str, was: str, words: str, keep: bool, root: Path = SERIES_DIR
+) -> None:
+    """Put a voiceover line's new words in script.md. `keep` is as for a shot's."""
+    lines = plan_episode(episode, root).episode.voiceover
+    if (shot, was) not in {(v.shot, v.text) for v in lines}:
+        raise StudioError(f"{shot}'s voiceover was changed outside this page. Look at it again")
+    _save(episode, lambda text: with_line(text, shot, was, words), keep, root)
+
+
+def _save(episode: str, change: Callable[[str], str], keep: bool, root: Path) -> None:
+    scope = plan_scope(episode, root)
+    approval, script = read_approval(scope), scope.files[0]
     try:
-        changed = with_words(script.read_text("utf-8"), shot, words)
+        changed = change(script.read_text("utf-8"))
     except ParseError as e:
         raise StudioError("; ".join(p.message for p in e.problems)) from None
     write(script, changed.encode())

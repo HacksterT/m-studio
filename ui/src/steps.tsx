@@ -440,7 +440,9 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
   return (
     <li {...box}>
       {head}
-      <Words shot={shot} />
+      <Words name={shot.id} words={shot.words} edit="Edit the prompt" label={`What happens in ${shot.id}`}>
+        This changes the script. Keep spoken words in quotation marks. A note *(like this)* is not sent.
+      </Words>
       <Lines shot={shot} />
       {[...shot.problems, ...shot.remarks].map((p) => (
         <p key={p} className="warn">
@@ -497,8 +499,16 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
   );
 }
 
-/** The shot's words in the script, which are what the video model is told. */
-function Words({ shot }: { shot: Shot }) {
+/** Words in the script, which are what the model is told: a shot's, or a voiceover line's. */
+function Words(props: {
+  name: string;
+  words: string;
+  edit: string;
+  label: string;
+  voiceover?: boolean;
+  children: ReactNode;
+}) {
+  const { name, words, voiceover = false } = props;
   const { episode, act, busy } = useStudio();
   const [draft, setDraft] = useState<string | null>(null);
   const field = useId();
@@ -506,27 +516,27 @@ function Words({ shot }: { shot: Shot }) {
   if (draft === null) {
     return (
       <div className="words">
-        <p className="soft">{shot.words}</p>
-        <button type="button" className="button small" disabled={busy} onClick={() => setDraft(shot.words)}>
-          Edit the prompt
+        <p className={voiceover ? undefined : "soft"}>{voiceover ? `${name}: “${words}”` : words}</p>
+        <button type="button" className="button small" disabled={busy} onClick={() => setDraft(words)}>
+          {props.edit}
         </button>
       </div>
     );
   }
-  const same = draft.split(/\s+/).filter(Boolean).join(" ") === shot.words;
+  const same = draft.split(/\s+/).filter(Boolean).join(" ") === words;
   const keeps = gate.state === "approved";
   return (
     <form
       className="words"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await act("words", { name: shot.id, was: shot.words, words: draft, keep: keeps })) setDraft(null);
+        if (await act("words", { name, was: words, words: draft, keep: keeps, voiceover })) setDraft(null);
       }}
     >
-      <label htmlFor={field}>What happens in {shot.id}</label>
-      <textarea id={field} rows={5} value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} />
+      <label htmlFor={field}>{props.label}</label>
+      <textarea id={field} rows={voiceover ? 3 : 5} value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} />
       <p className="soft">
-        This changes the script. Keep spoken words in quotation marks. A note *(like this)* is not sent.
+        {props.children}
         {keeps && ` Saving also approves your ${dollars(gate.limit ?? 0)} limit again, for the changed script.`}
       </p>
       <div className="row">
@@ -667,9 +677,11 @@ export function CutStep() {
           {cut.voiceover.length === 0 && <p>This episode has none.</p>}
           {cut.voiceover.map((v) => (
             <div key={`${v.shot}${v.words}`} className="sound">
-              <p>
-                {v.shot}: “{v.words}”
-              </p>
+              <Words name={v.shot} words={v.words} edit="Edit the line" label={`Voiceover on ${v.shot}`} voiceover>
+                This changes the script. Tags direct the voice and are never captioned: [pause], [long-pause], [breath]
+                or [sigh] at a point, and {"<soft>, <whisper> or <slow>"} around words, as in{" "}
+                {"<soft>come home</soft>"}. The Narrate page in media-services has them all.
+              </Words>
               {v.url ? <audio src={v.url} controls preload="metadata" /> : <p className="soft">Not made yet</p>}
               {v.old && <p className="warn">Its words or voice have changed since it was read.</p>}
               {v.url && (

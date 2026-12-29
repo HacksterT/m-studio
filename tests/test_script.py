@@ -1,7 +1,7 @@
 import pytest
 
 from mstudio.problem import ParseError
-from mstudio.script import parse_episode
+from mstudio.script import parse_episode, without_tags
 
 SHOT = "**E01-S01** · 7s · Refs: MARA · Audio: {audio}\nMara stands at the window."
 
@@ -118,3 +118,20 @@ def test_a_verse_card_needs_its_reference():
     [(line, message)] = problems(script("## Verse card\n\n> Be still, and know that I am God."))
     assert line == 5
     assert "reference" in message
+
+
+@pytest.mark.parametrize(
+    ("written", "heard"),
+    [
+        ("No tags [2] here (or so).", "No tags [2] here (or so)."),
+        ("[sigh] I should have [long-pause] mailed it.", "I should have mailed it."),
+        (
+            "I <soft>should <slow>have</slow></soft>, [pause]mailed it [breath].",
+            "I should have, mailed it.",
+        ),
+        ("Come now.[pause]Sit.", "Come now. Sit."),
+        ("[sigh]", ""),
+    ],
+)
+def test_what_directs_a_voice_is_not_what_is_heard(written, heard):
+    assert without_tags(written) == heard
