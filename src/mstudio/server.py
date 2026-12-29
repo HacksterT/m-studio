@@ -128,6 +128,11 @@ class Name(BaseModel):
     name: str
 
 
+class Stills(BaseModel):
+    name: str
+    words: str | None = None  # what they show, if not the shot's own words
+
+
 class PickVoice(BaseModel):
     name: str
     voice: str
@@ -264,13 +269,13 @@ def create_app(
         return {"start": body.start}
 
     @app.post("/api/episode/{series}/{episode}/stills")
-    def stills_(series: str, episode: str, body: Name) -> Job:
+    def stills_(series: str, episode: str, body: Stills) -> Job:
         name = f"{series}/{episode}"
         return desk.start(
             "stills",
             name,
             f"Making stills for {body.name}",
-            lambda say: make_stills(name, body.name, media(), say, root),
+            lambda say: make_stills(name, body.name, media(), say, root, body.words),
         )
 
     @app.post("/api/episode/{series}/{episode}/pick-take")

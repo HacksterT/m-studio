@@ -8,7 +8,7 @@ from mstudio.approvals import NotApproved, hashes, plan_scope, write_approval
 from mstudio.ffmpeg import run
 from mstudio.page import show_episode
 from mstudio.problem import StudioError
-from mstudio.prompt import write_prompt, write_still
+from mstudio.prompt import _only_named, write_prompt, write_still
 from mstudio.series import plan_episode, read_cast
 from mstudio.shoot import pick, prepare, shoot
 from mstudio.starts import choose_start, last_frame, make_stills, read_starts
@@ -192,3 +192,46 @@ def test_a_take_from_before_places_were_called_settings_still_holds(root, fake, 
     del was["start"]
     note.write_text(json.dumps(was))
     assert [t["old"] for t in shown(root, fake, "E01-S01")["takes"]] == [False]
+
+
+def test_a_still_shows_what_it_is_told_and_only_who_is_named(root):
+    cast = read_cast("sample", root)
+    shot = next(p.shot for p in plan_episode(ONE, root).shots if p.shot.id == "E01-S02")
+
+    def still(words):
+        return write_still(shot, cast.assets, cast.refs, False, words)
+
+    text, pictures = still("Mara sits alone at the table.")
+    assert "One photograph: Mara sits alone at the table." in text
+    assert "still in his coat" not in text  # what happens later in the shot
+    assert not any("JOEL" in name for name in pictures)
+    assert "Joel" not in text
+    assert "MARA-front" in pictures
+    assert "KITCHEN" in pictures
+    everyone = still("An empty doorway.")[1]
+    assert any("JOEL" in name for name in everyone)
+    assert any("MARA" in name for name in everyone)
+
+
+def test_someone_can_be_called_by_a_short_name():
+    cast = frozenset({"JOEL", "OLD-JOEL", "MARA"})
+    old = ("OLD-JOEL", "MARA", "PORCH")
+    assert _only_named(old, "Joel reads", cast) == ("OLD-JOEL", "PORCH")
+    both = ("JOEL", "OLD-JOEL")
+    assert _only_named(both, "Old Joel reads", cast) == ("OLD-JOEL",)
+    assert _only_named(both, "Joel reads", cast) == ("JOEL",)
+
+
+@pytest.mark.usefixtures("ready")
+def test_a_stills_words_are_kept_for_the_next_ones(root, fake, folder):
+    script = (folder / "script.md").read_bytes()
+    own = shown(root, fake, "E01-S02")
+    assert own["start"]["still_words"] == own["words"]
+    words = "Mara sits alone at the table."
+    make_stills(ONE, "E01-S02", fake.media(), print, root, words)
+    assert words in fake.paid[0][1]["prompt"]
+    assert shown(root, fake, "E01-S02")["start"]["still_words"] == words
+    assert (folder / "script.md").read_bytes() == script
+    with pytest.raises(StudioError, match="say what the still shows"):
+        make_stills(ONE, "E01-S02", fake.media(), print, root, " ")
+    assert len(fake.paid) == 1

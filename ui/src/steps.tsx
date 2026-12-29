@@ -557,6 +557,9 @@ const STARTS = { fresh: "Portraits and place", still: "A new still", last: "Last
 function StartFrom({ shot, toStill, onStill }: { shot: Shot; toStill: boolean; onStill: (on: boolean) => void }) {
   const { episode, act, busy } = useStudio();
   const { start } = shot;
+  const [draft, setDraft] = useState<string | null>(null);
+  const field = useId();
+  const words = draft ?? start.still_words;
   const kind = toStill ? "still" : start.kind;
   const choose = (to: "fresh" | "still" | "last") => {
     onStill(to === "still");
@@ -603,7 +606,7 @@ function StartFrom({ shot, toStill, onStill }: { shot: Shot; toStill: boolean; o
       {kind === "still" && (
         <>
           <p className="soft">
-            The shot opens on the still you choose. Stills are made from {start.still_from.join("; ")}.
+            The shot opens on the still you choose. Stills can use {start.still_from.join("; ")}.
           </p>
           {start.stills.length > 0 && (
             <ol className="takes">
@@ -621,13 +624,27 @@ function StartFrom({ shot, toStill, onStill }: { shot: Shot; toStill: boolean; o
               ))}
             </ol>
           )}
+          <div className="words">
+            <label htmlFor={field}>What the still shows</label>
+            <textarea id={field} rows={4} value={words} onChange={(e) => setDraft(e.target.value)} />
+            <p className="soft">
+              One moment, before anything happens. Name who is in it: only their portraits are sent, so leave out
+              anyone who comes in later. This does not change the script.
+            </p>
+          </div>
           <div className="row">
             <Pay
               price={start.still_price}
               gate={episode.gates.plan}
               action="stills"
-              body={{ name: shot.id }}
-              blocked={shot.missing.length > 0 ? `Needs ${shot.missing.join(", ")}` : null}
+              body={{ name: shot.id, words }}
+              blocked={
+                shot.missing.length > 0
+                  ? `Needs ${shot.missing.join(", ")}`
+                  : words.trim()
+                    ? null
+                    : "Say what the still shows first"
+              }
             >
               Make 2 {start.stills.length ? "more " : ""}stills
             </Pay>

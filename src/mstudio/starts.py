@@ -137,8 +137,28 @@ def still_base(plan: Plan, shot: Shot, assets: Assets, folder: Path) -> tuple[st
     return found
 
 
-def make_stills(episode: str, shot: str, media: Media, say: Say, root: Path = SERIES_DIR) -> None:
-    """Pay for two opening stills of a shot, or fetch any already paid for and not here."""
+def still_words(folder: Path, shot: Shot) -> str:
+    """What the last stills of a shot were told to show, or the shot's own words."""
+    for still in reversed(stills(folder, shot.id)):
+        if words := json.loads(still.note.read_text("utf-8")).get("words"):
+            return words
+    return shot.prompt
+
+
+def make_stills(
+    episode: str,
+    shot: str,
+    media: Media,
+    say: Say,
+    root: Path = SERIES_DIR,
+    words: str | None = None,
+) -> None:
+    """Pay for two opening stills of a shot, or fetch any already paid for and not here.
+
+    `words` say what they show. Without them they are told the whole shot.
+    """
+    if words is not None and not words.strip():
+        raise StudioError("say what the still shows")
     plan, folder = _open(episode, shot, root)
     if _collect(folder, shot, media):
         say(f"{shot}  stills fetched, no charge")
@@ -148,7 +168,9 @@ def make_stills(episode: str, shot: str, media: Media, say: Say, root: Path = SE
     require_approval(budget.scope)  # before the uploads, though those are free
     written = next(p.shot for p in plan.shots if p.shot.id == shot)
     base = still_base(plan, written, cast.assets, folder)
-    prompt, names = write_still(written, cast.assets, cast.refs, framed=base is not None)
+    if words == written.prompt:
+        words = None  # left as it was, so nothing was said about the still itself
+    prompt, names = write_still(written, cast.assets, cast.refs, base is not None, words)
     if missing := [name for name in names if not gallery.chosen(name)]:
         raise StudioError(f"not chosen yet, so nothing was sent: {', '.join(missing)}")
     sources = [last_frame(folder, *base)] if base else []
@@ -162,6 +184,7 @@ def make_stills(episode: str, shot: str, media: Media, say: Say, root: Path = SE
             "run_id": answer.get("run_id"),
             "url": image["url"],
             "prompt": prompt,
+            "words": words,
             "from": [*([f"{base[0]} take {base[1]}"] if base else []), *names],
         }
         write_json(folder / "takes" / "stills" / shot / f"{n}.json", note)
