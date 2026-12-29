@@ -24,7 +24,7 @@ This was parked as F06-S01 after the first real episode, and is too big for one 
 |----|-------|----------|--------|
 | F07-S01 | See and hear an episode before a clip is paid for | Must-Have | Done |
 | F07-S02 | Suggest a prompt on the page | Must-Have | Done |
-| F07-S03 | Check a prompt before paying | Must-Have | Draft |
+| F07-S03 | Check a prompt before paying | Must-Have | Done |
 | F07-S04 | Check what is said in a take | Must-Have | Draft |
 | F07-S05 | One more take by itself | Nice-to-Have | Waits for two episodes |
 | F07-S06 | Read a season for what does not hold | Should-Have | Draft |

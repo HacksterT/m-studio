@@ -87,6 +87,8 @@ uv run mstudio suggest sample/s01e01 E01-S04 "<all of its words>" --why "One mov
 uv run mstudio suggest sample/s01e01 E01-S04 "<one moment>" --why "..." --still
 ```
 
+What often goes wrong with a shot's words is said above the button that pays: more speech than the shot has time for, someone who leaves without a way to go, and writing the model would make up. These are free, stop nothing, and are in `shoot --dry-run` too.
+
 The Cut step has an editor for everything in `timeline.json`: trims, order, words placed by dragging, voiceover, music and cards. It saves as you go, and lists what would stop the cut. The words are drawn by FFmpeg, so they look as they will in the finished file.
 
 Only this Mac can open it. The rest of this file is the same work from the command line.

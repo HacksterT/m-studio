@@ -41,6 +41,8 @@ export interface Shot {
   id: string;
   seconds: number;
   words: string;
+  /** What often goes wrong with words like these. It stops nothing. */
+  cautions: string[];
   /** For what happens in it, and for its opening still. */
   suggested: { shot: Suggestion | null; still: Suggestion | null };
   audio: string;

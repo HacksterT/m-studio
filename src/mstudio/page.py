@@ -9,6 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote
 
+from mstudio.advice import cautions
 from mstudio.approvals import Scope, cut_scope, hashes, plan_scope, read_approval, refs_scope
 from mstudio.bible import is_described, read_characters
 from mstudio.captions import without_captions
@@ -231,6 +232,7 @@ def _shots(
                 "start": _start(run, shot, cast, prices, root),
                 "seconds": shot.seconds,
                 "words": shot.plan.shot.prompt,
+                "cautions": cautions(shot.plan.shot),
                 "suggested": suggested(run.reel.folder, shot.plan.shot),
                 "audio": shot.plan.shot.audio,
                 "lines": [list(line) for line in shot.prompt.lines] if shot.prompt else [],

@@ -6,6 +6,7 @@ from datetime import datetime
 from functools import partial
 from pathlib import Path
 
+from mstudio.advice import cautions
 from mstudio.approvals import (
     Scope,
     check_limit,
@@ -179,6 +180,7 @@ def show_shoot(run: Shoot, prices: Prices | None = None) -> str:
         out.append(head)
         out += [f"  Cannot be sent yet  {problem}" for problem in shot.problems]
         out += [f"  {remark}" for remark in work.remarks]
+        out += [f"  Worth a look  {caution}" for caution in cautions(shot.plan.shot)]
         if prompt := shot.prompt:
             waiting = run.missing([shot])
             if shot.start:
