@@ -34,6 +34,7 @@ series/<series>/
     takes/  vo/  out/                 renders and the finished cut
 docs/
   episode-format.md                   how script.md is laid out
+  story-check.md                      reading a season for what does not hold, before any picture
   microdrama-workflow.md              making clips by hand, and what the paid tests taught
   roadmap.md                          what comes after the first episode
   decisions/                          why the stack and boundaries are what they are
