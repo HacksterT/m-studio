@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Shot } from "./api";
 import { type Cue, plain, type Rough, rough, ticks } from "./board";
 import { End, GoOn, Pay, useStudio } from "./parts";
-import { StartFrom } from "./steps";
+import { ShotWords, StartFrom } from "./steps";
 
 /** How every shot opens, in order, and the whole of it played with its voices. No clip is needed. */
 export function Board() {
@@ -83,7 +83,7 @@ function Opening({ shot }: { shot: Shot }) {
   return (
     <div className="item now" id="now">
       <strong>{shot.id}</strong>
-      <p className="soft">{shot.words}</p>
+      <ShotWords shot={shot} />
       <StartFrom shot={shot} toStill={toStill} onStill={setToStill} />
     </div>
   );

@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useRef, useState } from "react";
-import { count, dollars, type Person, type Picture, type Shot } from "./api";
+import { count, dollars, type Person, type Picture, type Shot, type Suggestion } from "./api";
 import { Editor, type EditorHandle } from "./edit";
 import { lacks, shotNow } from "./next";
 import { BudgetGate, End, GoOn, Pay, Turns, useStudio, Viewer } from "./parts";
@@ -440,9 +440,7 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
   return (
     <li {...box}>
       {head}
-      <Words name={shot.id} words={shot.words} edit="Edit the prompt" label={`What happens in ${shot.id}`}>
-        This changes the script. Keep spoken words in quotation marks. A note *(like this)* is not sent.
-      </Words>
+      <ShotWords shot={shot} />
       <Lines shot={shot} />
       {[...shot.problems, ...shot.remarks].map((p) => (
         <p key={p} className="warn">
@@ -499,6 +497,41 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
   );
 }
 
+/** What happens in a shot, to be read, edited, or replaced by what was suggested. */
+export function ShotWords({ shot }: { shot: Shot }) {
+  return (
+    <Words
+      name={shot.id}
+      words={shot.words}
+      edit="Edit the prompt"
+      label={`What happens in ${shot.id}`}
+      suggestion={shot.suggested.shot}
+    >
+      This changes the script. Keep spoken words in quotation marks. A note *(like this)* is not sent.
+    </Words>
+  );
+}
+
+/** A wording someone proposes. It changes nothing until one of its buttons is pressed. */
+function Suggested(props: { name: string; kind: "shot" | "still"; suggestion: Suggestion; children: ReactNode }) {
+  const { act, busy } = useStudio();
+  const { name, kind, suggestion } = props;
+  return (
+    <section className="suggested" aria-label={`Suggested for ${name}`}>
+      <p>
+        <strong>Suggested.</strong> {suggestion.why}
+      </p>
+      <blockquote>{suggestion.words}</blockquote>
+      <div className="row">
+        {props.children}
+        <button type="button" className="link" disabled={busy} onClick={() => void act("dismiss", { name, kind })}>
+          Dismiss
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** Words in the script, which are what the model is told: a shot's, or a voiceover line's. */
 function Words(props: {
   name: string;
@@ -506,13 +539,17 @@ function Words(props: {
   edit: string;
   label: string;
   voiceover?: boolean;
+  suggestion?: Suggestion | null;
   children: ReactNode;
 }) {
-  const { name, words, voiceover = false } = props;
+  const { name, words, voiceover = false, suggestion } = props;
   const { episode, act, busy } = useStudio();
   const [draft, setDraft] = useState<string | null>(null);
   const field = useId();
   const gate = episode.gates.plan;
+  const keeps = gate.state === "approved";
+  const save = (to: string) => act("words", { name, was: words, words: to, keep: keeps, voiceover });
+  const kept = keeps ? `, and keep the ${dollars(gate.limit ?? 0)} limit` : "";
   if (draft === null) {
     return (
       <div className="words">
@@ -520,17 +557,26 @@ function Words(props: {
         <button type="button" className="button small" disabled={busy} onClick={() => setDraft(words)}>
           {props.edit}
         </button>
+        {suggestion && (
+          <Suggested name={name} kind="shot" suggestion={suggestion}>
+            <button type="button" className="button" disabled={busy} onClick={() => void save(suggestion.words)}>
+              Use it{kept}
+            </button>
+            <button type="button" className="button" disabled={busy} onClick={() => setDraft(suggestion.words)}>
+              Edit it first
+            </button>
+          </Suggested>
+        )}
       </div>
     );
   }
   const same = draft.split(/\s+/).filter(Boolean).join(" ") === words;
-  const keeps = gate.state === "approved";
   return (
     <form
       className="words"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await act("words", { name, was: words, words: draft, keep: keeps, voiceover })) setDraft(null);
+        if (await save(draft)) setDraft(null);
       }}
     >
       <label htmlFor={field}>{props.label}</label>
@@ -541,7 +587,7 @@ function Words(props: {
       </p>
       <div className="row">
         <button type="submit" className="button main" disabled={busy || same}>
-          {keeps ? `Save, and keep the ${dollars(gate.limit ?? 0)} limit` : "Save"}
+          Save{kept}
         </button>
         <button type="button" className="link" onClick={() => setDraft(null)}>
           Cancel
@@ -631,6 +677,18 @@ export function StartFrom({ shot, toStill, onStill }: { shot: Shot; toStill: boo
                 </li>
               ))}
             </ol>
+          )}
+          {shot.suggested.still && (
+            <Suggested name={shot.id} kind="still" suggestion={shot.suggested.still}>
+              <button
+                type="button"
+                className="button"
+                disabled={busy || words === shot.suggested.still.words}
+                onClick={() => setDraft(shot.suggested.still?.words ?? null)}
+              >
+                {words === shot.suggested.still.words ? "It is in the box below" : "Put it in the box below"}
+              </button>
+            </Suggested>
           )}
           <div className="words">
             <label htmlFor={field}>What the still shows</label>

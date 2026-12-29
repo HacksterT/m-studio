@@ -17,6 +17,7 @@
 /series/sample/**/spend.jsonl
 /series/sample/**/picks.json
 /series/sample/**/starts.json
+/series/sample/**/suggestions.json
 
 .env
 .venv/

@@ -36,6 +36,7 @@ from mstudio.sheet import write_refs_sheet, write_takes_page
 from mstudio.shoot import Reel, Shoot, prepare, shoot
 from mstudio.shoot import pick as pick_take
 from mstudio.spend import Budget, dollars
+from mstudio.suggest import suggest
 from mstudio.timeline import update_timeline
 from mstudio.vo import make_voiceover
 
@@ -55,6 +56,12 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
     status.add_argument("name", help="such as sample/s01e01, or sample for its cast pictures")
     _refs_commands(commands.add_parser("refs", help="make and choose a series' cast pictures"))
     _shoot_commands(commands)
+    suggest_ = commands.add_parser("suggest", help="leave Troy a wording to look at on the page")
+    suggest_.add_argument("episode")
+    suggest_.add_argument("shot", help="such as E01-S02")
+    suggest_.add_argument("words", help="all of the shot's words, as they would be")
+    suggest_.add_argument("--why", required=True, help="one sentence")
+    suggest_.add_argument("--still", action="store_true", help="for its opening still instead")
     timeline = commands.add_parser("timeline", help="write an episode's timeline, or update it")
     timeline.add_argument("episode", help="such as sample/s01e01")
     vo = commands.add_parser("vo", help="pay for the voiceover lines that have no file")
@@ -95,6 +102,10 @@ def main(argv: list[str] | None = None, root: Path = SERIES_DIR, media: Media | 
             print(write_takes_page(args.episode, root))
         elif args.command == "pick":
             pick_take(args.episode, args.shot, args.take, print, root)
+        elif args.command == "suggest":
+            kind = "still" if args.still else "shot"
+            suggest(args.episode, args.shot, kind, args.words, args.why, root)
+            print(f"Left for {args.shot}. Nothing changes until Troy uses it on the page")
         elif args.command == "timeline":
             update_timeline(args.episode, print, root)
         elif args.command == "vo":

@@ -36,6 +36,7 @@ from mstudio.series import SERIES_DIR, plan_episode, read_cast, series_dir
 from mstudio.shoot import pick as pick_take
 from mstudio.shoot import prepare, shoot
 from mstudio.starts import choose_start, make_stills
+from mstudio.suggest import dismiss
 from mstudio.timeline import update_timeline
 from mstudio.vo import SOUNDS, find_sound, make_voiceover, read_lines, set_aside
 from mstudio.voices import audition, choose_voice, open_voices
@@ -116,6 +117,11 @@ class Words(BaseModel):
     words: str
     keep: bool  # approve the same limit for the script as it will be
     voiceover: bool = False  # the shot's voiceover, not what happens in it
+
+
+class Dismiss(BaseModel):
+    name: str
+    kind: Literal["shot", "still"]
 
 
 class PickStart(BaseModel):
@@ -263,6 +269,12 @@ def create_app(
             save = save_line if body.voiceover else save_words
             save(f"{series}/{episode}", body.name, body.was, body.words, body.keep, root)
         return {"saved": body.name}
+
+    @app.post("/api/episode/{series}/{episode}/dismiss")
+    def dismiss_(series: str, episode: str, body: Dismiss) -> dict:
+        with saving:
+            dismiss(f"{series}/{episode}", body.name, body.kind, root)
+        return {"dismissed": body.name}
 
     @app.post("/api/episode/{series}/{episode}/start")
     def start_(series: str, episode: str, body: PickStart) -> dict:

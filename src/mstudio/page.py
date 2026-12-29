@@ -32,6 +32,7 @@ from mstudio.series import (
 from mstudio.shoot import Ready, Shoot, prepare
 from mstudio.spend import Budget
 from mstudio.starts import STILLS, last_of, lasts, still_base, still_words, stills
+from mstudio.suggest import suggested
 from mstudio.timeline import FILE as TIMELINE
 from mstudio.timeline import voice_files
 from mstudio.vo import find_sound, heard_file
@@ -230,6 +231,7 @@ def _shots(
                 "start": _start(run, shot, cast, prices, root),
                 "seconds": shot.seconds,
                 "words": shot.plan.shot.prompt,
+                "suggested": suggested(run.reel.folder, shot.plan.shot),
                 "audio": shot.plan.shot.audio,
                 "lines": [list(line) for line in shot.prompt.lines] if shot.prompt else [],
                 "readings": _readings(
