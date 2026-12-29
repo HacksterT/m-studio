@@ -31,7 +31,7 @@ from mstudio.series import (
 )
 from mstudio.shoot import Ready, Shoot, prepare
 from mstudio.spend import Budget
-from mstudio.starts import STILLS, shot_before, still_base, stills
+from mstudio.starts import STILLS, shot_before, still_base, still_words, stills
 from mstudio.timeline import FILE as TIMELINE
 from mstudio.timeline import voice_files
 from mstudio.vo import find_sound
@@ -263,6 +263,7 @@ def _start(run: Shoot, shot: Ready, cast: Cast, prices: Prices | None, root: Pat
         ],
         "still": int(start.name.split()[1]) if start and start.kind == "still" else None,
         "still_from": [*([f"a frame of {base[0]}"] if base else []), *made_from],
+        "still_words": still_words(folder, words),
         "still_price": prices.images(STILLS, sources) if prices else 0,
     }
 
