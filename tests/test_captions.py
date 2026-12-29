@@ -121,6 +121,21 @@ def test_a_note_on_screen_is_its_own_caption(folder, root):
     assert made["vo/E01-S05"]["captions"][0]["text"] == "I should have mailed it."
 
 
+def test_what_directs_the_voice_is_never_shown(folder, root):
+    script, line = folder / "script.md", "I should have mailed it."
+    directed = "[sigh] I should have <soft>mailed it.</soft>"
+    script.write_text(script.read_text().replace(f'- S05: "{line}"', f'- S05: "{directed}"'))
+    main(["captions", ONE], root)
+    assert "vo/E01-S05" not in json.loads((folder / "captions.json").read_text())  # its note is
+    data = json.loads((folder / "timeline.json").read_text())
+    data["shots"][4]["overlays"] = []
+    (folder / "timeline.json").write_text(json.dumps(data))
+    main(["captions", ONE], root)
+    made = json.loads((folder / "captions.json").read_text())["vo/E01-S05"]
+    assert made["lines"] == [line]
+    assert [c["text"] for c in made["captions"]] == [line]
+
+
 def test_same_words():
     assert same_words("I should have mailed it.", "I should have mailed it. (J.)")
     assert same_words("He ran first, before I said a word.", "He ran first.") is False

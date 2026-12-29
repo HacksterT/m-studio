@@ -5,7 +5,7 @@ import pytest
 from mstudio.approvals import hashes, plan_scope, read_approval, write_approval
 from mstudio.problem import StudioError
 from mstudio.series import plan_episode
-from mstudio.words import save_words
+from mstudio.words import save_line, save_words
 
 ONE, SHOT = "sample/s01e01", "E01-S04"
 NEW = "Close-up on Mara's hands as she tears the envelope open and lets it fall."
@@ -79,3 +79,35 @@ def test_an_edit_made_elsewhere_is_not_written_over(root, script):
     with pytest.raises(StudioError, match="has no shot E01-S99"):
         save_words(ONE, "E01-S99", "", NEW, False, root)
     assert script.read_text() == before
+
+
+LINE = "I should have mailed it."
+DIRECTED = "[sigh] I should have <soft>mailed it.</soft>"
+
+
+def test_a_voiceover_line_is_changed_and_nothing_else(root, script, scope):
+    write_approval(scope, 30, hashes(scope))
+    before = script.read_text()
+    save_line(ONE, "E01-S05", LINE, f" {DIRECTED}\n", True, root)
+    assert script.read_text() == before.replace(f'- S05: "{LINE}"', f'- S05: "{DIRECTED}"')
+    assert read_approval(scope).holds
+    save_line(ONE, "E01-S05", DIRECTED, LINE, False, root)
+    assert script.read_text() == before
+
+
+@pytest.mark.parametrize(
+    ("shot", "was", "typed", "why"),
+    [
+        ("E01-S05", LINE, "", "would not read as E01-S05's voiceover"),
+        ("E01-S05", LINE, "[sigh]", "would not read as E01-S05's voiceover"),
+        ("E01-S05", "what it said before", "New words.", "changed outside this page"),
+        ("E01-S04", LINE, "New words.", "changed outside this page"),
+    ],
+)
+def test_a_voiceover_line_that_cannot_be_saved_is_left(root, script, scope, shot, was, typed, why):
+    write_approval(scope, 30, hashes(scope))
+    before = script.read_text()
+    with pytest.raises(StudioError, match=why):
+        save_line(ONE, shot, was, typed, True, root)
+    assert script.read_text() == before
+    assert read_approval(scope).holds

@@ -172,6 +172,18 @@ def test_a_take_made_before_its_words_changed_says_so(web, fake, root):
     assert [t["old"] for t in show(web)["shots"][0]["takes"]] == [True, False]
 
 
+def test_a_voiceover_line_is_directed_on_the_page_and_sent_so(web, fake, root):
+    (root / "sample/voices.json").write_text('{"voiceover": "rex"}')
+    approve(web, "plan", 5)
+    was, words = "I should have mailed it.", "[sigh] I should have mailed it."
+    body = {"name": "E01-S05", "was": was, "words": words, "keep": True, "voiceover": True}
+    do(web, "words", **body)
+    assert show(web)["gates"]["plan"]["state"] == "approved"
+    assert [v["words"] for v in show(web)["cut"]["voiceover"]] == [words]
+    do(web, "voiceover")
+    assert fake.paid[-1][1] == {"text": words, "voice_id": "rex"}
+
+
 def test_a_shot_that_is_chosen_is_not_rendered_again(web, fake, root):
     whole_cast(web)
     approve(web, "plan", 20)

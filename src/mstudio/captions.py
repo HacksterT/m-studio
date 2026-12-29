@@ -20,6 +20,7 @@ from pathlib import Path
 from mstudio.files import write_json
 from mstudio.problem import StudioError
 from mstudio.prompt import write_prompt
+from mstudio.script import without_tags
 from mstudio.series import SERIES_DIR, Plan, episode_dir, plan_episode, read_cast
 from mstudio.shoot import Reel
 from mstudio.timeline import FILE as TIMELINE
@@ -92,7 +93,7 @@ def find_spoken(plan: Plan, timeline: Timeline, folder: Path, root: Path) -> lis
     """Every sound with words that need a caption, for the takes the timeline uses."""
     cast = read_cast(plan.name.split("/")[0], root)
     script = {p.shot.id: p.shot for p in plan.shots}
-    voiced = {file: words for file, _, words in voice_files(plan)}
+    voiced = {file: without_tags(words) for file, _, words in voice_files(plan)}
     found = []
     for shot in timeline.shots:
         if shot.id in script and script[shot.id].has_dialogue and shot.take:
