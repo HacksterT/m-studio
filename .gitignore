@@ -18,6 +18,7 @@
 /series/sample/**/picks.json
 /series/sample/**/starts.json
 /series/sample/**/suggestions.json
+/series/sample/**/heard.json
 
 .env
 .venv/

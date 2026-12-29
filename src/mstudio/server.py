@@ -27,6 +27,7 @@ from mstudio.cut import cut
 from mstudio.edit import open_edit, save_edit
 from mstudio.export import export
 from mstudio.files import write
+from mstudio.heard import hear_new
 from mstudio.lettering import FONTS, draw_note, read_design
 from mstudio.media import Media
 from mstudio.page import list_series, show_episode
@@ -259,7 +260,14 @@ def create_app(
             raise StudioError("every shot has a take chosen, so there is nothing to render")
         run = prepare(name, only=only, again=again, root=root)
         title = f"Rendering {', '.join(again)}" if again else "Rendering the shots"
-        return desk.start("shoot", name, title, lambda say: shoot(run, media(), say))
+
+        def work(say: Say) -> None:
+            try:
+                shoot(run, media(), say)
+            finally:  # a limit reached half way still leaves clips to hear
+                hear_new(name, say, root)
+
+        return desk.start("shoot", name, title, work)
 
     @app.post("/api/episode/{series}/{episode}/words")
     def words_(series: str, episode: str, body: Words) -> dict:

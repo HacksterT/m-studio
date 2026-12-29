@@ -1,5 +1,5 @@
 import { type ReactNode, useId, useRef, useState } from "react";
-import { count, dollars, type Person, type Picture, type Shot, type Suggestion } from "./api";
+import { count, dollars, type Person, type Picture, type Shot, type Suggestion, type Take } from "./api";
 import { Editor, type EditorHandle } from "./edit";
 import { lacks, shotNow } from "./next";
 import { BudgetGate, End, GoOn, Pay, Turns, useStudio, Viewer } from "./parts";
@@ -468,6 +468,7 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
                   onUse={(n) => act("pick-take", { name: shot.id, take: n })}
                 />
               )}
+              {take.url && <Heard take={take} />}
               {take.old && take.url && <p className="soft">Made before the script or its start changed</p>}
             </li>
           ))}
@@ -495,6 +496,27 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
       </div>
     </li>
   );
+}
+
+/** What the speech model on this Mac heard in a take. It hears words, and sees nothing. */
+function Heard({ take: { heard } }: { take: Take }) {
+  if (!heard) return null;
+  if (heard.differs.length === 0) {
+    return (
+      <p className="soft">
+        {heard.lines.length > 0 ? `✓ Says its words, ${heard.from} to ${heard.to} seconds` : "✓ No one speaks"}
+      </p>
+    );
+  }
+  return heard.differs.map(([line, sounds]) => (
+    <p key={line} className="warn">
+      {!line
+        ? `No one should speak, and it sounds like “${sounds}”. It may be a cry or a breath`
+        : sounds === "nothing"
+          ? `“${line}” was not heard`
+          : `“${line}” sounds like “${sounds}”`}
+    </p>
+  ));
 }
 
 /** What happens in a shot, to be read, edited, or replaced by what was suggested. */
