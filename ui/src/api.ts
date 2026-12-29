@@ -31,10 +31,18 @@ export interface Picture {
   price: number;
 }
 
+/** A wording an agent proposes, and why. */
+export interface Suggestion {
+  words: string;
+  why: string;
+}
+
 export interface Shot {
   id: string;
   seconds: number;
   words: string;
+  /** For what happens in it, and for its opening still. */
+  suggested: { shot: Suggestion | null; still: Suggestion | null };
   audio: string;
   lines: [string, string][];
   /** The same lines read for the storyboard, where they were. */

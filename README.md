@@ -29,6 +29,7 @@ series/<series>/
     picks.json                        which take each shot uses
     timeline.json                     how the takes, sound, notes and cards become one video
     captions.json                     when each spoken line is said
+    suggestions.json                  wordings left for Troy to look at
     takes/  vo/  out/                 renders and the finished cut
 docs/
   episode-format.md                   how script.md is laid out
@@ -78,6 +79,13 @@ The Storyboard step shows every shot's opening picture in order, and plays them 
 In the Storyboard and Shots steps each shot can start from its portraits and place, from a new still, or from the last frame of the shot before. When that one is somewhere else, as a flashback is, the last frame of the nearest earlier shot in the same place is offered too. A new still has its own prompt there, for the one moment it shows, and only the people it names are drawn from their portraits. The frame is shown before the shot is paid for. The choice is kept in the episode's `starts.json`, and `mstudio shoot` follows it.
 
 A shot's words can be edited there too, which changes `script.md`. Saving approves the same limit again if it was in force, as the button says.
+
+An agent can leave a better wording there, for a shot or for its still, and why. It changes nothing until Troy uses it, edits it or dismisses it:
+
+```bash
+uv run mstudio suggest sample/s01e01 E01-S04 "<all of its words>" --why "One movement at a time"
+uv run mstudio suggest sample/s01e01 E01-S04 "<one moment>" --why "..." --still
+```
 
 The Cut step has an editor for everything in `timeline.json`: trims, order, words placed by dragging, voiceover, music and cards. It saves as you go, and lists what would stop the cut. The words are drawn by FFmpeg, so they look as they will in the finished file.
 

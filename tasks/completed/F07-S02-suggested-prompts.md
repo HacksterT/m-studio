@@ -1,7 +1,7 @@
 ---
 type: user-story
 feature: F07
-status: draft
+status: completed
 created: 2026-12-28
 priority: high
 ---
@@ -31,17 +31,17 @@ Prompts were worked out in a chat and pasted into the page. One take was paid fo
 
 ## Acceptance Criteria
 
-- [ ] Leaving a suggestion changes neither the script nor its approval
-- [ ] Troy can use it as it is, edit it first, or dismiss it
-- [ ] One made for words that have changed since is not shown
-- [ ] A shot that is not there, or a suggestion that is what it says already, is refused
+- [x] Leaving a suggestion changes neither the script nor its approval
+- [x] Troy can use it as it is, edit it first, or dismiss it
+- [x] One made for words that have changed since is not shown
+- [x] A shot that is not there, or a suggestion that is what it says already, is refused
 
 ## Test Plan
 
 ### Automated
 
-- [ ] `uv run pytest`, against the fake media-services
-- [ ] `npm test` in `ui/`
+- [x] `uv run pytest`, against the fake media-services
+- [x] `npm test` in `ui/`
 
 ### Manual (Troy's Mac)
 
@@ -54,7 +54,9 @@ None.
 
 ## Technical Notes
 
-None.
+A suggestion keeps the words it was made for, and is shown only while they are what the shot says. So using one needs no clean-up, and one that is out of date cannot be used by mistake.
+
+One for a still only fills the box. What is in the box is what gets paid for.
 
 ## Blockers
 

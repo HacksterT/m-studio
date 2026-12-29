@@ -105,6 +105,8 @@ main > * { min-width: 0; }
 .words { display: grid; gap: .625rem; justify-items: start; }
 .words label { font-weight: 600; }
 .words textarea { padding: .625rem .75rem; line-height: 1.5; }
+.suggested { display: grid; gap: .625rem; padding: .875rem; background: var(--go-wash); border-radius: var(--corner); }
+.suggested blockquote { max-width: 80ch; margin: 0; }
 .start { display: grid; gap: .75rem; padding: .875rem 0; border-block: 1px solid var(--line); }
 .start .turns { align-items: center; }
 .start figure { display: flex; flex-wrap: wrap; align-items: start; gap: 1rem; margin: 0; }
