@@ -75,6 +75,8 @@ The Cast step opens with the characters as `bible.md` describes them, read from 
 
 In the Shots step each shot can start from its portraits and place, from a new still, or from the last frame of the shot before. The frame is shown before the shot is paid for. The choice is kept in the episode's `starts.json`, and `mstudio shoot` follows it.
 
+A shot's words can be edited there too, which changes `script.md`. Saving approves the same limit again if it was in force, as the button says.
+
 The Cut step has an editor for everything in `timeline.json`: trims, order, words placed by dragging, voiceover, music and cards. It saves as you go, and lists what would stop the cut. The words are drawn by FFmpeg, so they look as they will in the finished file.
 
 Only this Mac can open it. The rest of this file is the same work from the command line.

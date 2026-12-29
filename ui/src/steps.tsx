@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { count, dollars, type Person, type Picture, type Shot } from "./api";
 import { Editor, type EditorHandle } from "./edit";
 import { lacks, shotNow } from "./next";
@@ -440,7 +440,7 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
   return (
     <li {...box}>
       {head}
-      <p className="soft">{shot.words}</p>
+      <Words shot={shot} />
       <Lines shot={shot} />
       {[...shot.problems, ...shot.remarks].map((p) => (
         <p key={p} className="warn">
@@ -494,6 +494,50 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
         {shot.sent && <Sent text={shot.sent} />}
       </div>
     </li>
+  );
+}
+
+/** The shot's words in the script, which are what the video model is told. */
+function Words({ shot }: { shot: Shot }) {
+  const { episode, act, busy } = useStudio();
+  const [draft, setDraft] = useState<string | null>(null);
+  const field = useId();
+  const gate = episode.gates.plan;
+  if (draft === null) {
+    return (
+      <div className="words">
+        <p className="soft">{shot.words}</p>
+        <button type="button" className="button small" disabled={busy} onClick={() => setDraft(shot.words)}>
+          Edit the prompt
+        </button>
+      </div>
+    );
+  }
+  const same = draft.split(/\s+/).filter(Boolean).join(" ") === shot.words;
+  const keeps = gate.state === "approved";
+  return (
+    <form
+      className="words"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await act("words", { name: shot.id, was: shot.words, words: draft, keep: keeps })) setDraft(null);
+      }}
+    >
+      <label htmlFor={field}>What happens in {shot.id}</label>
+      <textarea id={field} rows={5} value={draft} autoFocus onChange={(e) => setDraft(e.target.value)} />
+      <p className="soft">
+        This changes the script. Keep spoken words in quotation marks. A note *(like this)* is not sent.
+        {keeps && ` Saving also approves your ${dollars(gate.limit ?? 0)} limit again, for the changed script.`}
+      </p>
+      <div className="row">
+        <button type="submit" className="button main" disabled={busy || same}>
+          {keeps ? `Save, and keep the ${dollars(gate.limit ?? 0)} limit` : "Save"}
+        </button>
+        <button type="button" className="link" onClick={() => setDraft(null)}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 

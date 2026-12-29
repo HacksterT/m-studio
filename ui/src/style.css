@@ -102,6 +102,9 @@ main > * { min-width: 0; }
 .finished .list { margin-top: 1rem; }
 .now-choosing { display: grid; gap: 1rem; }
 .now-choosing > .item { list-style: none; border-color: var(--go); }
+.words { display: grid; gap: .625rem; justify-items: start; }
+.words label { font-weight: 600; }
+.words textarea { padding: .625rem .75rem; line-height: 1.5; }
 .start { display: grid; gap: .75rem; padding: .875rem 0; border-block: 1px solid var(--line); }
 .start .turns { align-items: center; }
 .start figure { display: flex; flex-wrap: wrap; align-items: start; gap: 1rem; margin: 0; }

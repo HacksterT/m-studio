@@ -5,7 +5,7 @@ The microdrama studio. Read [README.md](README.md) for the layout and [docs/road
 ## Rules
 
 - **This repo is public. Real series are not.** Nothing from a private series goes in a commit, story, test or pull request here: no title, character, plot, line or prompt. Use `series/sample/`. Never force-add a path under `series/`.
-- **Never spend without approval.** Every render costs money. Generate only inside a budget Troy approved for that episode. `mstudio approve` is Troy's command, and the Approve buttons on the studio page are his too. An agent never runs, presses or calls either, or edits an approval file.
+- **Never spend without approval.** Every render costs money. Generate only inside a budget Troy approved for that episode. `mstudio approve` is Troy's command, and the Approve buttons on the studio page are his too, as is saving a prompt there, which approves the limit again. An agent never runs, presses or calls either, or edits an approval file.
 - **All generation goes through media-services** (`http://127.0.0.1:8410`). No provider keys here, no calls to xAI or OpenRouter. If media-services lacks something, that is a story in that repo.
 - **Scripts and the bible are Troy's writing.** Propose changes; do not rewrite dialogue, notes or Scripture on your own. Scripture is King James and is checked against the text.
 - **Readable text is never generated.** Handwriting, screens, receipts and tickets are rendered blank and added as overlays.
