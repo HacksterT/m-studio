@@ -29,6 +29,7 @@ The commands stay. The page calls the same functions, so the approvals, limits a
 | F02-S03 | Hear voices and choose them | Must-Have | Done |
 | F02-S04 | One thing to do at a time | Must-Have | Done |
 | F02-S05 | Work through the shots in order | Must-Have | Done |
+| F02-S06 | Start a shot from a still, or from the last frame | Must-Have | Done |
 
 Each story's file is beside this one.
 

@@ -7,12 +7,15 @@ whoever finishes the cut.
 
 import re
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from mstudio.assets import Assets, Refs, pictures_for
 from mstudio.problem import ParseError, Problem
 from mstudio.script import Shot
 
 MAX_PROMPT = 64_000  # characters. media-services' own limit
+MAX_SOURCES = 5  # pictures the image model builds another from
+FIRST_FRAME = "<IMAGE_0> is the first frame, and the shot stays in its place and light."
 
 NOTE = re.compile(r"\*\([^*]*\)\*")  # *(Overlay the note in the edit.)*
 QUOTE = re.compile(r'["“”]')
@@ -27,10 +30,15 @@ class ShotPrompt:
     speakers: tuple[str, ...]  # characters, in order: the first is <AUDIO_0>
     lines: tuple[tuple[str, str], ...]  # each spoken line, after the character who says it
     notes: tuple[str, ...]  # what was left out
+    said: str = ""  # the part that is the script's own words
 
 
-def write_prompt(shot: Shot, assets: Assets, refs: Refs) -> ShotPrompt:
-    """The prompt and what it cites, or ParseError saying why this shot cannot be sent."""
+def write_prompt(shot: Shot, assets: Assets, refs: Refs, framed: bool = False) -> ShotPrompt:
+    """The prompt and what it cites, or ParseError saying why this shot cannot be sent.
+
+    A shot that opens on a given frame has that as <IMAGE_0>, before `pictures`. It shows the
+    place, so the place's own picture, which may disagree with it, is left out.
+    """
     problems: list[str] = []
     notes = tuple(NOTE.findall(shot.prompt))
     words = _without_notes(shot.prompt)
@@ -39,11 +47,16 @@ def write_prompt(shot: Shot, assets: Assets, refs: Refs) -> ShotPrompt:
     pictures: list[str] = []
     speakers = tuple(tag for tag in shot.refs if tag in {tag for tag, _ in lines})
     named = any(re.search(rf"\b{name}\b", unquoted) for name in _names(assets))
-    intro = []
+    intro = [FIRST_FRAME] if framed else []
     for tag in shot.refs:
+        if framed and tag in assets.places:
+            continue
         own = pictures_for(refs, tag, shot.episode)
-        cited = _listed([f"<IMAGE_{len(pictures) + i}>" for i in range(len(own))])
+        cited = _cited(len(pictures) + framed, len(own))
         pictures += own
+        if tag in assets.places:
+            intro.append(f"The setting is the place in {cited}.")
+            continue
         if tag not in assets.characters:
             intro.append(f"The {_thing(tag)} is the one in {cited}.")
             continue
@@ -66,7 +79,8 @@ def write_prompt(shot: Shot, assets: Assets, refs: Refs) -> ShotPrompt:
         else:
             problems.append("is a flashback, and assets.md has no flashback block")
 
-    text = "\n\n".join([" ".join(intro), words, sound, " ".join(look)])
+    said = f"{words}\n\n{sound}"
+    text = "\n\n".join([" ".join(intro), said, " ".join(look)])
     if "*" in text:
         problems.append("has an asterisk left in its prompt. A note is written *(like this)*")
     if len(text) > MAX_PROMPT:
@@ -75,7 +89,56 @@ def write_prompt(shot: Shot, assets: Assets, refs: Refs) -> ShotPrompt:
         problems.append(f"runs {shot.seconds:g} seconds, and a clip is whole seconds")
     if problems:
         raise ParseError([Problem(shot.line, f"{shot.id} {p}") for p in problems])
-    return ShotPrompt(text, tuple(pictures), speakers, tuple(lines), notes)
+    return ShotPrompt(text, tuple(pictures), speakers, tuple(lines), notes, said)
+
+
+def write_still(shot: Shot, assets: Assets, refs: Refs, framed: bool) -> tuple[str, list[str]]:
+    """What the image model is sent for a shot's opening still, and the pictures it cites.
+
+    With `framed`, <IMAGE_0> is a frame of an earlier shot in the same place, and stands for it.
+    Spoken words are left out, since an image model writes them on the picture.
+    """
+    unquoted, _ = _spoken(shot, _without_notes(shot.prompt), _names(assets), [])
+    named = any(re.search(rf"\b{name}\b", unquoted) for name in _names(assets))
+    tags = [tag for tag in shot.refs if not (framed and tag in assets.places)]
+    # Everyone's face, then what they wear, then their other views, while there is room.
+    views = {}
+    for tag in tags:
+        own = list(pictures_for(refs, tag, shot.episode))
+        views[tag] = [*own[:1], *own[:0:-1]]
+    ranked = [(t, p) for r in zip_longest(*views.values()) for t, p in zip(tags, r, strict=True)]
+    room = [(t, p) for t, p in ranked if p][: MAX_SOURCES - framed]
+
+    intro, pictures = [], []
+    if framed:
+        intro.append(
+            "This is the same place as <IMAGE_0>, in the same light, seen from a new angle."
+            " People in it wear the same clothes."
+        )
+    for tag in tags:
+        own = [p for t, p in room if t == tag]
+        if not own:
+            continue
+        cited = _cited(len(pictures) + framed, len(own))
+        pictures += own
+        if tag in assets.places:
+            intro.append(f"The setting is the place in {cited}.")
+        elif tag not in assets.characters:
+            intro.append(f"The {_thing(tag)} is the one in {cited}.")
+        elif named:
+            intro.append(f"The {_person(own, assets)} in {cited} is {_name(tag)}.")
+        else:
+            intro.append(f"The {_person(own, assets)} is the one in {cited}.")
+    moment = "One photograph, of the first moment of this shot, before anyone speaks:"
+    look = [assets.style]
+    if assets.flashback and re.match(r"Flashback\b", unquoted):
+        look.append(assets.flashback)
+    words = re.sub(r"\s+", " ", unquoted).strip()
+    return "\n\n".join([" ".join(intro), f"{moment} {words}", " ".join(look)]), pictures
+
+
+def _cited(first: int, count: int) -> str:
+    return _listed([f"<IMAGE_{first + i}>" for i in range(count)])
 
 
 def _without_notes(words: str) -> str:

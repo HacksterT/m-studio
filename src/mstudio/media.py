@@ -214,13 +214,18 @@ class Media:
         pictures: list[str] | None = None,
         voices: list[str] | None = None,
         resolution: str = VIDEO_RESOLUTION,
+        first_frame: str | None = None,
     ) -> dict:
-        """Start a clip. The answer has a request_id for clip_status, which settles the cost."""
+        """Start a clip. The answer has a request_id for clip_status, which settles the cost.
+
+        A first frame is <IMAGE_0> in the prompt, and the pictures follow it.
+        """
         pictures = pictures or []
+        opening = {"image_file_id": first_frame} if first_frame else {}
         entry, answer = self._pay(
             budget,
             what,
-            self.prices().clip(seconds, len(pictures), resolution=resolution),
+            self.prices().clip(seconds, len(pictures) + len(opening), resolution=resolution),
             "/api/imagine/video/generate",
             {
                 "prompt": prompt,
@@ -230,6 +235,7 @@ class Media:
                 "aspect_ratio": "9:16",
                 "reference_images": [{"file_id": f} for f in pictures],
                 "voices": voices or [],
+                **opening,
             },
             needs="request_id",
         )

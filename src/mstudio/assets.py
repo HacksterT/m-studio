@@ -31,6 +31,7 @@ class Assets:
     pictures: dict[str, Picture]
     style: str
     flashback: str | None
+    places: frozenset[str] = frozenset()  # the tags under ## Location plates
 
     @property
     def characters(self) -> frozenset[str]:
@@ -58,15 +59,17 @@ def parse_assets(text: str) -> Assets:
     """
     lines = [line.strip() for line in text.split("\n")]
     tags: set[str] = set()
+    places: set[str] = set()
     pictures: dict[str, Picture] = {}
     problems: list[Problem] = []
     style = flashback = character = None
-    in_style = False
+    in_style = in_places = False
 
     for i, line in enumerate(lines):
         if line.startswith("## "):
             character = None
             in_style = line.startswith("## [STYLE]")
+            in_places = line.lower().startswith("## location")
         elif match := CHARACTER.match(line):
             character = match[1]
             tags.add(match[1])
@@ -74,6 +77,8 @@ def parse_assets(text: str) -> Assets:
             name = match[1]
             if not character and PLATE.match(line):
                 tags.add(name)
+                if in_places:
+                    places.add(name)
             prompt = _quote(lines, i + 1)
             if not prompt:
                 problems.append(Problem(i + 1, f"{name} has no > prompt beneath it"))
@@ -91,7 +96,7 @@ def parse_assets(text: str) -> Assets:
         problems.append(Problem(1, "no ## [STYLE] block"))
     if problems:
         raise ParseError(sorted(problems, key=lambda p: p.line))
-    return Assets(frozenset(tags), pictures, style, flashback)
+    return Assets(frozenset(tags), pictures, style, flashback, frozenset(places))
 
 
 def parse_refs(text: str) -> Refs:

@@ -28,7 +28,7 @@ def test_two_people_with_two_voices(prompt):
     assert made.text == (
         "The woman from <IMAGE_0>, <IMAGE_1> and <IMAGE_2> is Mara and speaks with the voice from"
         " <AUDIO_0>. The man from <IMAGE_3> and <IMAGE_4> is Joel and speaks with the voice from"
-        " <AUDIO_1>. The kitchen is the one in <IMAGE_5>.\n\n"
+        " <AUDIO_1>. The setting is the place in <IMAGE_5>.\n\n"
         'Medium two-shot. Joel comes in, still in his coat, and says: "You\'re up late." Mara turns'
         ' and says lightly: "Couldn\'t sleep."\n\n'
         f"Sound: rain, dialogue.\n\n{STYLE}"
@@ -53,7 +53,8 @@ def test_no_person_and_its_note_left_out(prompt):
 
 def test_a_flashback_whose_words_name_no_one(prompt):
     assert prompt("E01-S06").text == (
-        "The woman in this shot is the one from <IMAGE_0>. The porch is the one in <IMAGE_1>.\n\n"
+        "The woman in this shot is the one from <IMAGE_0>. The setting is the place in"
+        " <IMAGE_1>.\n\n"
         "Flashback, night. A 20-year-old woman in a denim jacket walks off a porch into the rain"
         " and does not look back.\n\n"
         "Sound: rain, screen door, no dialogue. No one speaks.\n\n"

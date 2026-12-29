@@ -170,9 +170,11 @@ def show_shoot(run: Shoot, prices: Prices | None = None) -> str:
         out += [f"  {remark}" for remark in work.remarks]
         if prompt := shot.prompt:
             waiting = run.missing([shot])
+            if shot.start:
+                out.append(f"  <IMAGE_0>  first frame: {shot.start.waits or shot.start.name}")
             out += [
                 f"  <IMAGE_{i}>  {name}{', not chosen yet' if name in waiting else ''}"
-                for i, name in enumerate(prompt.pictures)
+                for i, name in enumerate(prompt.pictures, start=1 if shot.start else 0)
             ]
             out += [
                 f"  <AUDIO_{i}>  {tag}, {voice or 'no voice yet'}"

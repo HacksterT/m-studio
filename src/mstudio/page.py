@@ -16,6 +16,7 @@ from mstudio.ffmpeg import probe
 from mstudio.files import read_picks
 from mstudio.media import Media, MediaError, Prices, estimate_plan
 from mstudio.problem import StudioError
+from mstudio.prompt import write_still
 from mstudio.refs import TAKES, Gallery, needed, prompt_for
 from mstudio.series import (
     SERIES_DIR,
@@ -28,8 +29,9 @@ from mstudio.series import (
     read_cast,
     read_voices,
 )
-from mstudio.shoot import prepare
+from mstudio.shoot import Ready, Shoot, prepare
 from mstudio.spend import Budget
+from mstudio.starts import STILLS, shot_before, still_base, stills
 from mstudio.timeline import FILE as TIMELINE
 from mstudio.timeline import voice_files
 from mstudio.vo import find_sound
@@ -71,7 +73,7 @@ def show_episode(name: str, media: Media, root: Path = SERIES_DIR) -> dict:
 
     pictures = _cast(series, plan.episode.number, cast, prices, root)
     voices = read_voices(series, cast, root)
-    shots = _shots(name, voices, prices, root)
+    shots = _shots(name, cast, voices, prices, root)
     cut = _cut(name, folder, voices, prices, root)
     speak = dict.fromkeys(tag for shot in shots for tag, _ in shot["lines"])
     if any(v["url"] is None for v in cut["voiceover"]):
@@ -190,7 +192,9 @@ def label_of(name: str, character: str | None) -> str:
     return f"{' '.join(who)}{age}: {VIEWS.get(view, view)}{more}"
 
 
-def _shots(name: str, voices: dict[str, str], prices: Prices | None, root: Path) -> list[dict]:
+def _shots(
+    name: str, cast: Cast, voices: dict[str, str], prices: Prices | None, root: Path
+) -> list[dict]:
     run = prepare(name, root=root)
     picks, work = run.reel.picks(), run.work()
     found = []
@@ -201,7 +205,7 @@ def _shots(name: str, voices: dict[str, str], prices: Prices | None, root: Path)
                 "url": file_url(t.clip, root) if t.clip else None,
                 "status": t.note.get("status"),
                 "error": t.note.get("error"),
-                "old": bool(shot.prompt) and t.note.get("prompt") not in (None, shot.prompt.text),
+                "old": shot.is_old(t.note),
             }
             for t in run.reel.takes(shot.id)
         ]
@@ -214,27 +218,53 @@ def _shots(name: str, voices: dict[str, str], prices: Prices | None, root: Path)
             f"Take {chosen} was rendered with an earlier voice for {tag}. A new take has this one"
             for tag in before
         ]
+        # One that waits for the shot before it is not part of what can be rendered now.
+        idle = chosen or (shot.start and shot.start.waits)
         found.append(
             {
                 "id": shot.id,
+                "start": _start(run, shot, cast, prices, root),
                 "seconds": shot.seconds,
                 "words": shot.plan.shot.prompt,
                 "audio": shot.plan.shot.audio,
                 "lines": [list(line) for line in shot.prompt.lines] if shot.prompt else [],
                 "sent": shot.prompt.text if shot.prompt else None,
-                "pictures": list(shot.plan.pictures),
+                "pictures": list(shot.pictures),
                 "missing": run.missing([shot]),
                 "problems": list(shot.problems),
                 "remarks": [*work[shot.id].remarks, *remarks],
                 "planned": shot.plan.takes,
-                "to_render": 0 if chosen else len(work[shot.id].new) + len(work[shot.id].resume),
-                "to_pay": 0 if chosen else len(work[shot.id].new),
+                "to_render": 0 if idle else len(work[shot.id].new) + len(work[shot.id].resume),
+                "to_pay": 0 if idle else len(work[shot.id].new),
                 "price": run.price(shot, prices) if prices else 0,
                 "takes": takes,
                 "chosen": chosen,
             }
         )
     return found
+
+
+def _start(run: Shoot, shot: Ready, cast: Cast, prices: Prices | None, root: Path) -> dict:
+    """What the shot opens on, and what a new still of it would be made from."""
+    folder, start, words = run.reel.folder, shot.start, shot.plan.shot
+    base = still_base(run.plan, words, cast.assets, folder)
+    _, names = write_still(words, cast.assets, cast.refs, framed=base is not None)
+    made_from = [label_of(n, cast.assets.pictures[n].character) for n in names]
+    sources = len(names) + (base is not None)
+    return {
+        "kind": start.kind if start else "fresh",
+        "url": file_url(start.picture, root) if start and start.picture else None,
+        "waits": start.waits if start else None,
+        "before": shot_before(run.plan, shot.id),
+        "stills": [
+            {"number": s.number, "url": file_url(s.picture, root)}
+            for s in stills(folder, shot.id)
+            if s.picture
+        ],
+        "still": int(start.name.split()[1]) if start and start.kind == "still" else None,
+        "still_from": [*([f"a frame of {base[0]}"] if base else []), *made_from],
+        "still_price": prices.images(STILLS, sources) if prices else 0,
+    }
 
 
 def _cut(

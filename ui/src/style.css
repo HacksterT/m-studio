@@ -102,6 +102,11 @@ main > * { min-width: 0; }
 .finished .list { margin-top: 1rem; }
 .now-choosing { display: grid; gap: 1rem; }
 .now-choosing > .item { list-style: none; border-color: var(--go); }
+.start { display: grid; gap: .75rem; padding: .875rem 0; border-block: 1px solid var(--line); }
+.start .turns { align-items: center; }
+.start figure { display: flex; flex-wrap: wrap; align-items: start; gap: 1rem; margin: 0; }
+.start figure img { display: block; width: min(11.5rem, 45%); border-radius: 4px; }
+.start figcaption { flex: 1 1 14rem; max-width: 34rem; color: var(--soft); }
 .item.now { border-color: var(--go); }
 .turn { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .875rem; padding: 0; font: inherit; color: inherit;
   text-align: left; background: none; border: 0; cursor: pointer; }

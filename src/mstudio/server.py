@@ -35,6 +35,7 @@ from mstudio.refs import make, pick
 from mstudio.series import SERIES_DIR, plan_episode, read_cast, series_dir
 from mstudio.shoot import pick as pick_take
 from mstudio.shoot import prepare, shoot
+from mstudio.starts import choose_start, make_stills
 from mstudio.timeline import update_timeline
 from mstudio.vo import SOUNDS, find_sound, make_voiceover, set_aside
 from mstudio.voices import audition, choose_voice, open_voices
@@ -106,6 +107,16 @@ class Again(BaseModel):
 class Pick(BaseModel):
     name: str
     take: int
+
+
+class PickStart(BaseModel):
+    name: str
+    start: Literal["fresh", "last", "still"]
+    still: int | None = None
+
+
+class Name(BaseModel):
+    name: str
 
 
 class PickVoice(BaseModel):
@@ -228,6 +239,21 @@ def create_app(
         run = prepare(name, only=only, again=again, root=root)
         title = f"Rendering {', '.join(again)}" if again else "Rendering the shots"
         return desk.start("shoot", name, title, lambda say: shoot(run, media(), say))
+
+    @app.post("/api/episode/{series}/{episode}/start")
+    def start_(series: str, episode: str, body: PickStart) -> dict:
+        choose_start(f"{series}/{episode}", body.name, body.start, body.still, root)
+        return {"start": body.start}
+
+    @app.post("/api/episode/{series}/{episode}/stills")
+    def stills_(series: str, episode: str, body: Name) -> Job:
+        name = f"{series}/{episode}"
+        return desk.start(
+            "stills",
+            name,
+            f"Making stills for {body.name}",
+            lambda say: make_stills(name, body.name, media(), say, root),
+        )
 
     @app.post("/api/episode/{series}/{episode}/pick-take")
     def pick_shot(series: str, episode: str, body: Pick) -> dict:
