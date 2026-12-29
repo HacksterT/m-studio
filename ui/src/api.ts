@@ -48,6 +48,20 @@ export interface Shot {
   price: number;
   takes: { number: number; url: string | null; status: string | null; error: string | null; old: boolean }[];
   chosen: number | null;
+  start: Start;
+}
+
+/** The frame a shot opens on. Fresh is none: it is built from the portraits and the place. */
+export interface Start {
+  kind: "fresh" | "still" | "last";
+  url: string | null;
+  /** Why there is no frame yet. */
+  waits: string | null;
+  before: string | null;
+  stills: { number: number; url: string }[];
+  still: number | null;
+  still_from: string[];
+  still_price: number;
 }
 
 export interface Cut {

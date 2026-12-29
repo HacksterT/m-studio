@@ -225,6 +225,7 @@ function PictureRow({ picture }: { picture: Picture }) {
 }
 
 function UseTake(props: {
+  what?: "Take" | "Still";
   number: number;
   chosen: number | null;
   held: boolean;
@@ -233,12 +234,12 @@ function UseTake(props: {
   const used = props.number === props.chosen;
   return (
     <span className="use">
-      <span className="number">Take {props.number}</span>
+      <span className="number">{props.what ?? "Take"} {props.number}</span>
       {used ? (
-        <strong>In use</strong>
+        <strong>{props.what === "Still" ? "Starts here" : "In use"}</strong>
       ) : (
         <button type="button" className="button choose" disabled={props.held} onClick={() => props.onUse(props.number)}>
-          Use this
+          {props.what === "Still" ? "Start from this" : "Use this"}
         </button>
       )}
     </span>
@@ -417,13 +418,15 @@ function standing(shot: Shot): [string, string] {
   if (shot.chosen !== null) return [`✓ Take ${shot.chosen} chosen`, "chosen"];
   if (shot.takes.some((t) => t.status === "pending" && !t.url)) return ["Rendering", ""];
   if (shot.takes.some((t) => t.url && !t.old)) return ["Choose a take", "choose"];
-  return [shot.takes.some((t) => t.url) ? "Script changed, render again" : "Not rendered yet", ""];
+  return [shot.takes.some((t) => t.url) ? "Changed since, render again" : "Not rendered yet", ""];
 }
 
 function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: boolean; onTurn: () => void }) {
   const { episode, act, busy, doing } = useStudio();
   const held = busy && (doing !== "shoot" || shot.chosen !== null);
   const [state, tone] = standing(shot);
+  const [toStill, setToStill] = useState(false); // looking at stills, with none in use yet
+  const needsStill = toStill && shot.start.kind !== "still";
   const head = (
     <button type="button" className="turn" aria-expanded={open} onClick={onTurn}>
       <strong>{shot.id}</strong>
@@ -444,6 +447,7 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
           {p}
         </p>
       ))}
+      <StartFrom shot={shot} toStill={toStill} onStill={setToStill} />
       {shot.takes.length > 0 && (
         <ol className="takes">
           {shot.takes.map((take) => (
@@ -464,7 +468,7 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
                   onUse={(n) => act("pick-take", { name: shot.id, take: n })}
                 />
               )}
-              {take.old && take.url && <p className="soft">Made before the script changed</p>}
+              {take.old && take.url && <p className="soft">Made before the script or its start changed</p>}
             </li>
           ))}
         </ol>
@@ -480,7 +484,9 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
               ? "The problem above comes first"
               : shot.missing.length > 0
                 ? `Needs ${shot.missing.join(", ")}`
-                : null
+                : needsStill
+                  ? "Choose a still first, or another start"
+                  : shot.start.waits
           }
         >
           {shot.takes.length ? "Pay for one more take" : "Render one take"}
@@ -488,6 +494,93 @@ function ShotRow({ shot, now, open, onTurn }: { shot: Shot; now: boolean; open: 
         {shot.sent && <Sent text={shot.sent} />}
       </div>
     </li>
+  );
+}
+
+const STARTS = { fresh: "Portraits and place", still: "A new still", last: "Last frame of " };
+
+/** What the shot opens on, seen before it is paid for. */
+function StartFrom({ shot, toStill, onStill }: { shot: Shot; toStill: boolean; onStill: (on: boolean) => void }) {
+  const { episode, act, busy } = useStudio();
+  const { start } = shot;
+  const kind = toStill ? "still" : start.kind;
+  const choose = (to: "fresh" | "still" | "last") => {
+    onStill(to === "still");
+    if (to !== "still") void act("start", { name: shot.id, start: to });
+  };
+  return (
+    <section className="start" aria-label={`How ${shot.id} starts`}>
+      <div className="turns">
+        <strong>Start from</strong>
+        {(["fresh", "still", "last"] as const).map(
+          (to) =>
+            (to !== "last" || start.before) && (
+              <button
+                key={to}
+                type="button"
+                className="button small"
+                aria-pressed={kind === to}
+                disabled={busy}
+                onClick={() => choose(to)}
+              >
+                {STARTS[to]}
+                {to === "last" && start.before}
+              </button>
+            ),
+        )}
+      </div>
+      {kind === "fresh" && (
+        <p className="soft">
+          No starting picture. The model works out the framing itself, so it may not match the shot before.
+        </p>
+      )}
+      {kind === "last" &&
+        (start.url ? (
+          <figure>
+            <img src={start.url} alt={`The last frame of ${start.before}`} />
+            <figcaption>
+              The shot opens on exactly this and carries on. If it is blurred, or in the wrong place, choose
+              another start.
+            </figcaption>
+          </figure>
+        ) : (
+          <p className="warn">{start.waits}</p>
+        ))}
+      {kind === "still" && (
+        <>
+          <p className="soft">
+            The shot opens on the still you choose. Stills are made from {start.still_from.join("; ")}.
+          </p>
+          {start.stills.length > 0 && (
+            <ol className="takes">
+              {start.stills.map((still) => (
+                <li key={still.number} className={still.number === start.still ? "used" : undefined}>
+                  <img src={still.url} alt={`${shot.id}, still ${still.number}`} />
+                  <UseTake
+                    what="Still"
+                    number={still.number}
+                    chosen={start.still}
+                    held={busy}
+                    onUse={(n) => act("start", { name: shot.id, start: "still", still: n })}
+                  />
+                </li>
+              ))}
+            </ol>
+          )}
+          <div className="row">
+            <Pay
+              price={start.still_price}
+              gate={episode.gates.plan}
+              action="stills"
+              body={{ name: shot.id }}
+              blocked={shot.missing.length > 0 ? `Needs ${shot.missing.join(", ")}` : null}
+            >
+              Make 2 {start.stills.length ? "more " : ""}stills
+            </Pay>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 

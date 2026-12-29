@@ -70,14 +70,16 @@ function shots(e: Episode, doing: string | null): Next | null {
   const shot = shotNow(e.shots, doing);
   if (!shot) return null;
   const ready = toChoose(e.shots, doing).includes(shot);
+  if (doing === "stills") return wait("the stills are made");
   if (doing === "shoot" && !ready) return wait("it renders");
   if (shot.problems.length > 0) return { say: `${shot.id} cannot be rendered as it is written. It says why.`, at: "now" };
   if (ready) return { say: `${shot.id}: watch it, then press “Use this”, or pay for one more take.`, at: "now" };
   if (e.media_off) return connect;
+  if (shot.start.waits) return { say: `${shot.id}: ${shot.start.waits}. Choose one, or another start.`, at: "now" };
   if (shot.takes.some((t) => t.url)) {
-    return { say: `${shot.id}: its script has changed since it was rendered. Pay for one more take.`, at: "now" };
+    return { say: `${shot.id}: it has changed since it was rendered. Pay for one more take.`, at: "now" };
   }
-  return { say: `${shot.id}: render one take.`, at: "now" };
+  return { say: `${shot.id}: choose how it starts, then render one take.`, at: "now" };
 }
 
 /** What the cut still lacks, in the order it is asked for. */

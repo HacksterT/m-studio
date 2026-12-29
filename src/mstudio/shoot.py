@@ -35,6 +35,7 @@ from mstudio.series import (
     read_voices,
 )
 from mstudio.spend import Budget, Entry, dollars
+from mstudio.starts import Start, start_of
 
 AT_ONCE = 3
 EVERY = 5  # seconds between looks at the clips in flight
@@ -87,6 +88,22 @@ class Ready:
     prompt: ShotPrompt | None
     voices: tuple[str, ...]  # ids, in <AUDIO_n> order
     problems: tuple[str, ...]
+    start: Start | None = None  # the frame it opens on
+
+    @property
+    def pictures(self) -> tuple[str, ...]:
+        """The references it is sent, apart from its first frame."""
+        return self.prompt.pictures if self.prompt else self.plan.pictures
+
+    def is_old(self, note: dict) -> bool:
+        """Whether a take was made from other words, pictures or first frame than it has now."""
+        if not self.prompt or not note.get("prompt"):
+            return False
+        return (
+            self.prompt.said not in note["prompt"]
+            or set(note.get("pictures") or self.pictures) != set(self.pictures)
+            or note.get("start") != (self.start.name if self.start else None)
+        )
 
     @property
     def id(self) -> str:
@@ -140,11 +157,12 @@ class Shoot:
 
     def missing(self, shots: list[Ready]) -> list[str]:
         """Pictures these shots need that are not chosen."""
-        needed = dict.fromkeys(p for shot in shots for p in shot.plan.pictures)
+        needed = dict.fromkeys(p for shot in shots for p in shot.pictures)
         return [name for name in needed if not self.gallery.chosen(name)]
 
     def price(self, shot: Ready, prices: Prices) -> float:
-        return prices.clip(shot.seconds, len(shot.plan.pictures), resolution=self.resolution)
+        pictures = len(shot.pictures) + (shot.start is not None)
+        return prices.clip(shot.seconds, pictures, resolution=self.resolution)
 
     def work(self) -> dict[str, Work]:
         """What each shot still needs, by its id."""
@@ -235,8 +253,10 @@ def prepare(
     for p in plan.shots:
         if wanted and p.shot.id not in wanted:
             continue
+        start = start_of(folder, plan, p.shot.id)
         try:
-            prompt, problems = write_prompt(p.shot, cast.assets, cast.refs), []
+            prompt = write_prompt(p.shot, cast.assets, cast.refs, framed=start is not None)
+            problems = []
         except ParseError as e:
             prompt, problems = None, [f"{script}:{x.line}: {x.message}" for x in e.problems]
         speakers = prompt.speakers if prompt else ()
@@ -246,7 +266,7 @@ def prepare(
             if tag not in voices
         ]
         ids = tuple(voices.get(tag, "") for tag in speakers)
-        shots.append(Ready(p, prompt, ids, tuple(problems)))
+        shots.append(Ready(p, prompt, ids, tuple(problems), start))
     return Shoot(
         plan=plan,
         shots=tuple(shots),
@@ -268,6 +288,11 @@ def shoot(run: Shoot, media: Media, say: Say) -> None:
         work = run.work()
         for shot in run.shots:
             if shot.problems:
+                work[shot.id].new = []
+            elif shot.start and shot.start.waits and work[shot.id].new:
+                if run.again:
+                    raise StudioError(f"{shot.id} cannot start: {shot.start.waits}")
+                say(f"{shot.id} is left for later: {shot.start.waits}")
                 work[shot.id].new = []
         needing = [shot for shot in run.shots if work[shot.id].new]
         if missing := run.missing(needing):
@@ -295,7 +320,7 @@ class _Crew:
     run: Shoot
     media: Media
     say: Say
-    uploads: dict[str, str] = field(default_factory=dict)  # file ids expire: one run only
+    uploads: dict[Path, str] = field(default_factory=dict)  # file ids expire: one run only
 
     def render(self, queue: list[Job], active: list[Job]) -> None:
         stopped: StudioError | None = None
@@ -329,7 +354,8 @@ class _Crew:
         """Send one take. False if it was refused, which costs nothing."""
         run, shot = self.run, job.shot
         require_approval(run.budget.scope)  # before the uploads, though those are free
-        pictures = [self._upload(name) for name in shot.prompt.pictures]
+        pictures = [self._upload(run.gallery.chosen(name)) for name in shot.prompt.pictures]
+        first = self._upload(shot.start.picture) if shot.start else None
         try:
             answer = self.media.submit_clip(
                 run.budget,
@@ -339,6 +365,7 @@ class _Crew:
                 pictures=pictures,
                 voices=list(shot.voices),
                 resolution=run.resolution,
+                first_frame=first,
             )
         except MediaError as e:
             if e.status is None or e.status >= 500:
@@ -352,6 +379,7 @@ class _Crew:
             status="pending",
             prompt=shot.prompt.text,
             pictures=list(shot.prompt.pictures),
+            start=shot.start.name if shot.start else None,
             voices=dict(zip(shot.prompt.speakers, shot.voices, strict=True)),
             seconds=shot.seconds,
             resolution=run.resolution,
@@ -431,10 +459,10 @@ class _Crew:
         what = self.run.what(job.shot.id, job.number)
         return sum(e.what == what and e.status == "failed" for e in self.run.budget.entries())
 
-    def _upload(self, name: str) -> str:
-        if name not in self.uploads:
-            self.uploads[name] = self.media.upload_clip_picture(self.run.gallery.chosen(name))
-        return self.uploads[name]
+    def _upload(self, picture: Path) -> str:
+        if picture not in self.uploads:
+            self.uploads[picture] = self.media.upload_clip_picture(picture)
+        return self.uploads[picture]
 
     def _path(self, job: Job, suffix: str) -> Path:
         return self.run.reel.path(job.shot.id, job.number, suffix, self.run.draft)

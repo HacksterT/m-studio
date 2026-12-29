@@ -23,7 +23,7 @@ function at(now: StepKey, change: object = {}): Episode {
 }
 const pic = (label: string, state: string) => ({ label, state });
 const shot = (id: string, to_render: number, takes: number, chosen: number | null = null) => ({
-  id, to_render, chosen, problems: [], missing: [], pictures: [], lines: [], price: 1, takes: Array.from({ length: takes }, () => ({ url: "x" })),
+  id, to_render, chosen, start: { waits: null }, problems: [], missing: [], pictures: [], lines: [], price: 1, takes: Array.from({ length: takes }, () => ({ url: "x" })),
 });
 const running = (kind: string) => ({ kind, episode: "s/s01e01", running: true }) as Job;
 const none = { state: "none", limit: null, spent: 0 };
@@ -48,11 +48,13 @@ test("a later step sends you back to the one that comes first", () => {
 
 test("shots go in order, each rendered, watched and chosen before the next", () => {
   const say = (shots: object[], job: Job | null = null) => nextFor(at("shots", { shots }), "shots", job);
-  assert.equal(say([shot("S1", 2, 0), shot("S2", 2, 0)]).say, "S1: render one take.");
+  assert.equal(say([shot("S1", 2, 0), shot("S2", 2, 0)]).say, "S1: choose how it starts, then render one take.");
   assert.match(say([shot("S1", 1, 1), shot("S2", 2, 0)]).say, /^S1: watch it, then press/);
-  assert.equal(say([shot("S1", 0, 1, 1), shot("S2", 2, 0)]).say, "S2: render one take.");
-  assert.equal(say([shot("S1", 2, 0), shot("S2", 1, 1)]).say, "S1: render one take."); // one tried out of order
+  assert.equal(say([shot("S1", 0, 1, 1), shot("S2", 2, 0)]).say, "S2: choose how it starts, then render one take.");
+  assert.equal(say([shot("S1", 2, 0), shot("S2", 1, 1)]).say, "S1: choose how it starts, then render one take."); // one tried out of order
   assert.equal(say([shot("S1", 0, 2, 1)]).go, "cut");
+  assert.match(say([shot("S1", 2, 0)], running("stills")).say, /^Wait while the stills/);
+  assert.match(say([{ ...shot("S1", 0, 0), start: { waits: "S0 has no take chosen yet" } }]).say, /^S1: S0 has no take/);
   const stuck = { ...shot("S1", 2, 0), problems: ["x"] };
   assert.match(say([stuck]).say, /cannot be rendered/);
 });
@@ -66,7 +68,7 @@ test("while shots render, only one with all its takes is offered", () => {
 
 test("a take of words since changed is not one to choose", () => {
   const old = { ...shot("S1", 1, 1), takes: [{ url: "x", old: true }] } as unknown as Shot;
-  assert.match(nextFor(at("shots", { shots: [old] }), "shots", null).say, /script has changed/);
+  assert.match(nextFor(at("shots", { shots: [old] }), "shots", null).say, /has changed since/);
   assert.equal(shotNow([old], null), old);
 });
 

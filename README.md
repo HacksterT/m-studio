@@ -73,6 +73,8 @@ The button at the top says whether media-services is connected. The scripts neve
 
 The Cast step opens with the characters as `bible.md` describes them, read from its `## Characters` section, where each `###` heading begins with the name. It also lets each voice be heard saying a line from the episode before it is chosen. Clips take only media-services' built-in voices, and the voiceover can use a custom one.
 
+In the Shots step each shot can start from its portraits and place, from a new still, or from the last frame of the shot before. The frame is shown before the shot is paid for. The choice is kept in the episode's `starts.json`, and `mstudio shoot` follows it.
+
 The Cut step has an editor for everything in `timeline.json`: trims, order, words placed by dragging, voiceover, music and cards. It saves as you go, and lists what would stop the cut. The words are drawn by FFmpeg, so they look as they will in the finished file.
 
 Only this Mac can open it. The rest of this file is the same work from the command line.
