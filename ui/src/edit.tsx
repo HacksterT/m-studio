@@ -1,11 +1,12 @@
 import { type ReactNode, type Ref, useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
-import { get, putJson } from "./api";
+import { dollars, get, putJson } from "./api";
 import { named, sceneName } from "./names";
-import { useStudio } from "./parts";
+import { Pay, useStudio } from "./parts";
 import {
   changeNote, changeShot, leaveOut, moveShot, type Music, NOTE, type Note, playing, putBack, round,
   type ShotCut, shotAt, type Timeline,
 } from "./timeline";
+import { ReadLine } from "./words";
 
 interface File {
   url: string;
@@ -30,6 +31,8 @@ export interface EditorHandle {
   save: () => Promise<boolean>;
   /** Open the shot that plays this far into the cut. */
   open: (seconds: number) => void;
+  /** Begin a new line of voiceover on the scene that is open. */
+  add: () => void;
 }
 
 const FRAME = 1 / 24;
@@ -159,7 +162,17 @@ export function Editor(props: { ref: Ref<EditorHandle>; cutting: boolean; ready:
   );
   const [chosen, setChosen] = useState<string | null>(null);
   const [from, setFrom] = useState<{ at: number } | null>(null); // a new object is a new request
+  // Kept here, so that opening another scene to put it on does not lose what was typed.
+  const [line, setLine] = useState<string | null>(null);
+  const lines = useRef<number | null>(null);
   const top = useRef<HTMLElement>(null);
+  const spoken = episode.cut.voiceover.length;
+  useEffect(() => {
+    if (props.cutting) lines.current = spoken; // as it was when the job began
+  }, [props.cutting]);
+  useEffect(() => {
+    if (!props.cutting && lines.current !== null && spoken > lines.current) setLine(null);
+  }, [props.cutting]);
   const length = (id: string) =>
     opened?.clips[id]?.seconds ?? episode.shots.find((s) => s.id === id)?.seconds ?? 0;
 
@@ -171,6 +184,10 @@ export function Editor(props: { ref: Ref<EditorHandle>; cutting: boolean; ready:
         setChosen(found.id);
         setFrom({ at: found.at });
       }
+      top.current?.scrollIntoView({ behavior: "smooth" });
+    },
+    add: () => {
+      setLine((typed) => typed ?? "");
       top.current?.scrollIntoView({ behavior: "smooth" });
     },
   }));
@@ -254,7 +271,18 @@ export function Editor(props: { ref: Ref<EditorHandle>; cutting: boolean; ready:
         </p>
       ))}
       {shot && (
-        <ShotEditor key={shot.id} shot={shot} draft={draft} opened={opened} change={change} from={from} length={length(shot.id)} />
+        <ShotEditor
+          key={shot.id}
+          shot={shot}
+          draft={draft}
+          opened={opened}
+          change={change}
+          from={from}
+          length={length(shot.id)}
+          line={line}
+          onLine={setLine}
+          save={save}
+        />
       )}
       <Around draft={draft} first={opened.first} change={change} />
     </section>
@@ -266,6 +294,47 @@ function Thumb({ file, at }: { file: File | undefined; at: number }) {
   return <video className="thumb" src={`${file.url}#t=${at + 0.1}`} muted playsInline preload="metadata" aria-hidden="true" />;
 }
 
+/** A line to be read by the voiceover's voice and laid over a scene from where it is paused. */
+function NewLine(props: {
+  shot: string;
+  at: number;
+  words: string;
+  onWords: (words: string | null) => void;
+  save: () => Promise<boolean>;
+}) {
+  const { gates, cut } = useStudio().episode;
+  const { shot, at, words, onWords } = props;
+  const field = useId();
+  const typed = words.trim();
+  return (
+    <div className="words">
+      <label htmlFor={field}>New voiceover on {sceneName(shot)}</label>
+      <textarea id={field} rows={3} value={words} onChange={(e) => onWords(e.target.value)} />
+      <p>
+        Begins at {at.toFixed(1)} s, where the scene is paused. <span className="soft">Play it or drag the line under it
+        to begin somewhere else. It can be moved after, too.</span>
+      </p>
+      <p className="soft">This also adds it to the script, and approves your {dollars(gates.plan.limit ?? 0)} limit again for it.</p>
+      <div className="row">
+        <Pay
+          main
+          price={typed.length * cut.letter_price}
+          gate={gates.plan}
+          action="line"
+          body={{ name: shot, at, words: typed, keep: true }}
+          blocked={typed ? null : "Type what it says"}
+          first={props.save}
+        >
+          Read it and add it
+        </Pay>
+        <button type="button" className="link" onClick={() => onWords(null)}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
 type Change = (make: (t: Timeline) => Timeline, key?: string) => void;
 
 function ShotEditor(props: {
@@ -275,6 +344,10 @@ function ShotEditor(props: {
   change: Change;
   from: { at: number } | null;
   length: number;
+  /** The new line of voiceover being written, if one is. */
+  line: string | null;
+  onLine: (words: string | null) => void;
+  save: () => Promise<boolean>;
 }) {
   const { shot, draft, opened, change, length, from } = props;
   const { episode } = useStudio();
@@ -349,6 +422,7 @@ function ShotEditor(props: {
   const lost = script?.overlays.filter((o) => !shot.overlays.some((x) => x.text === o.text)) ?? [];
   const left = opened.by_hand.filter((n) => n.shot === shot.id);
   const picked = note === null ? undefined : shot.overlays[note];
+  const said = (name: string) => episode.cut.voiceover.find((v) => v.file === name);
 
   return (
     <div className="bench">
@@ -369,12 +443,12 @@ function ShotEditor(props: {
             <p className="none">Choose a take in Scenes to see it here</p>
           )}
           {shot.vo.map((v) => {
-            const sound = opened.voices[v.file];
+            const url = said(v.file)?.url ?? opened.voices[v.file]?.url;
             return (
-              sound && (
+              url && (
                 <audio
                   key={v.file}
-                  src={sound.url}
+                  src={url}
                   preload="auto"
                   ref={(it) => {
                     if (it) sounds.current.set(v.file, it);
@@ -431,6 +505,59 @@ function ShotEditor(props: {
           </button>
         </header>
         <p className="soft">{opened.words[shot.id]}</p>
+
+        <fieldset>
+          <legend>Voiceover</legend>
+          {shot.vo.map((v, i) => {
+            const all = (what: Partial<typeof v>, key: string) =>
+              set({ vo: shot.vo.map((x, n) => (n === i ? { ...x, ...what } : x)) }, `${shot.id} ${v.file} ${key}`);
+            const words = said(v.file);
+            const seconds = words?.seconds ?? opened.voices[v.file]?.seconds;
+            const over = v.at + (seconds ?? 0) - (end - shot.start);
+            return (
+              <div key={v.file} className="voiced">
+                {words && <ReadLine line={words} />}
+                <div className="fields">
+                  <Seconds label="Begins" value={v.at} most={end - shot.start} onChange={(at) => all({ at }, "at")} />
+                  <Loudness label="Loudness" value={v.gain_db} onChange={(gain_db) => all({ gain_db }, "gain")} />
+                </div>
+                {over > FRAME ? (
+                  <p className="warn">
+                    It runs {Math.max(0.1, over).toFixed(1)} s past the end of the scene, so it cannot be cut. Begin it
+                    earlier, or make it shorter.
+                  </p>
+                ) : (
+                  seconds && (
+                    <p className="soft">
+                      Ends at {(v.at + seconds).toFixed(1)} of {(end - shot.start).toFixed(1)} s
+                    </p>
+                  )
+                )}
+                <button type="button" className="link" onClick={() => set({ vo: shot.vo.filter((x) => x !== v) })}>
+                  Leave this line out
+                </button>
+              </div>
+            );
+          })}
+          {gone.map((v) => (
+            <button key={v.file} type="button" className="button small" onClick={() => set({ vo: [...shot.vo, v] })}>
+              Put back “{said(v.file)?.words ?? v.file}”
+            </button>
+          ))}
+          {props.line === null ? (
+            <button type="button" className="button small" onClick={() => props.onLine("")}>
+              Add a voiceover
+            </button>
+          ) : (
+            <NewLine
+              shot={shot.id}
+              at={round(Math.min(Math.max(0, into), end - shot.start), 1)}
+              words={props.line}
+              onWords={props.onLine}
+              save={props.save}
+            />
+          )}
+        </fieldset>
 
         <fieldset>
           <legend>Trim</legend>
@@ -500,30 +627,6 @@ function ShotEditor(props: {
             />
           )}
         </fieldset>
-
-        {(shot.vo.length > 0 || gone.length > 0) && (
-          <fieldset>
-            <legend>Voiceover</legend>
-            {shot.vo.map((v, i) => {
-              const all = (what: Partial<typeof v>, key: string) =>
-                set({ vo: shot.vo.map((x, n) => (n === i ? { ...x, ...what } : x)) }, `${shot.id} ${v.file} ${key}`);
-              return (
-                <div key={v.file} className="fields">
-                  <Seconds label="Begins" value={v.at} most={end - shot.start} onChange={(at) => all({ at }, "at")} />
-                  <Loudness label="Loudness" value={v.gain_db} onChange={(gain_db) => all({ gain_db }, "gain")} />
-                  <button type="button" className="link" onClick={() => set({ vo: shot.vo.filter((x) => x !== v) })}>
-                    Leave this line out
-                  </button>
-                </div>
-              );
-            })}
-            {gone.map((v) => (
-              <button key={v.file} type="button" className="button small" onClick={() => set({ vo: [...shot.vo, v] })}>
-                Put the voiceover back
-              </button>
-            ))}
-          </fieldset>
-        )}
       </div>
     </div>
   );

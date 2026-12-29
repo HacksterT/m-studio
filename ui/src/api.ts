@@ -96,11 +96,23 @@ export interface Start {
   still_price: number;
 }
 
+export interface VoiceLine {
+  file: string;
+  shot: string;
+  words: string;
+  url: string | null;
+  seconds: number | null;
+  price: number;
+  old: boolean;
+}
+
 export interface Cut {
   timeline: boolean;
   problem: string | null;
   waiting: string[];
-  voiceover: { shot: string; words: string; url: string | null; seconds: number | null; price: number; old: boolean }[];
+  voiceover: VoiceLine[];
+  /** What a letter of voiceover costs, to price a line before it is written. */
+  letter_price: number;
   music: { name: string; url: string | null }[];
   video: string | null;
   made_at: number | null;

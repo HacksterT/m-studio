@@ -5,7 +5,7 @@ import { dollars, type Episode, type Gate, type StepKey } from "./api";
 export interface Studio {
   episode: Episode;
   busy: boolean;
-  /** The cut is being made, so what it is made from cannot change. */
+  /** The cut is being made or added to, so what it is made from cannot change. */
   cutting: boolean;
   /** Post to this episode and show the result. True if it worked. */
   act: (action: string, body?: unknown) => Promise<boolean>;
@@ -33,6 +33,8 @@ export function Pay(props: {
   body?: unknown;
   main?: boolean;
   blocked?: string | null;
+  /** What has to work before it is paid for. */
+  first?: () => Promise<boolean>;
 }) {
   const { episode, busy, act } = useStudio();
   const { price, gate } = props;
@@ -46,9 +48,9 @@ export function Pay(props: {
         : price > left + 1e-9
           ? `Only ${dollars(Math.max(0, left))} is left of the limit`
           : null;
-  const go = () => {
+  const go = async () => {
     if (price >= 2 && !window.confirm(`This will spend about ${dollars(price)}. Go ahead?`)) return;
-    void act(props.action, props.body);
+    if (!props.first || (await props.first())) await act(props.action, props.body);
   };
   return (
     <span className="pay">
@@ -56,7 +58,7 @@ export function Pay(props: {
         type="button"
         className={props.main ? "button main" : "button"}
         disabled={busy || why !== null}
-        onClick={go}
+        onClick={() => void go()}
       >
         {props.children}
         {episode.media_off ? null : <span className="price">{dollars(price)}</span>}

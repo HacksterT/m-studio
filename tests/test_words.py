@@ -5,7 +5,7 @@ import pytest
 from mstudio.approvals import hashes, plan_scope, read_approval, write_approval
 from mstudio.problem import StudioError
 from mstudio.series import plan_episode
-from mstudio.words import save_line, save_script, save_story, save_words
+from mstudio.words import add_line, save_line, save_script, save_story, save_words
 
 ONE, SHOT = "sample/s01e01", "E01-S04"
 NEW = "Close-up on Mara's hands as she tears the envelope open and lets it fall."
@@ -164,3 +164,38 @@ def test_the_whole_script_is_checked_before_it_is_saved(root, script, scope):
     save_script(ONE, before, longer.replace("\n", "\r\n"), True, root)
     assert script.read_text() == longer
     assert read_approval(scope).holds
+
+
+@pytest.mark.parametrize(
+    ("shot", "before", "after"),
+    [
+        ("E01-S02", '\n- S05: "I should', '\n- S02: "New."\n- S05: "I should'),
+        ("E01-S05", 'mailed it."\n\n## Over', 'mailed it."\n- S05: "New."\n\n## Over'),
+        ("E01-S06", 'mailed it."\n\n## Over', 'mailed it."\n- S06: "New."\n\n## Over'),
+    ],
+)
+def test_a_new_line_goes_in_the_order_of_the_scenes(root, script, scope, shot, before, after):
+    write_approval(scope, 30, hashes(scope))
+    was = script.read_text()
+    assert was.count(before) == 1
+    add_line(ONE, shot, " New.\n", True, root)
+    assert script.read_text() == was.replace(before, after)
+    assert read_approval(scope).holds
+
+
+def test_a_new_line_never_renames_the_ones_a_scene_has(root, script):
+    lines = '- S05: "One."\n- S06: "Six."\n- S05: "Two."'
+    script.write_text(script.read_text().replace(f'- S05: "{LINE}"', lines))
+    add_line(ONE, "E01-S05", "Three.", False, root)
+    said = [(v.shot, v.text) for v in plan_episode(ONE, root).episode.voiceover]
+    assert [text for shot, text in said if shot == "E01-S05"] == ["One.", "Two.", "Three."]
+
+
+@pytest.mark.parametrize("empty", ["## VO\n\n", ""])
+def test_a_script_with_no_voiceover_gets_its_first_line(root, script, empty):
+    whole = f'## VO\n\n- S05: "{LINE}"\n\n'
+    was = script.read_text()
+    assert was.count(whole) == 1
+    script.write_text(was.replace(whole, empty))
+    add_line(ONE, "E01-S05", LINE, False, root)
+    assert script.read_text() == was

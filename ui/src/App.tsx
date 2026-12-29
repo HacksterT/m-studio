@@ -147,7 +147,7 @@ export function App() {
       busy,
       doing: busy && job?.episode === episode.name ? job.kind : null,
       refresh: load,
-      cutting: busy && job?.kind === "cut",
+      cutting: busy && (job?.kind === "cut" || job?.kind === "line"),
       act: (action: string, body?: unknown) =>
         doing(() => post(`/api/episode/${episode.name}/${action}`, body)),
       upload: (what: string, file: File) => {

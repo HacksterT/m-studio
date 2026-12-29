@@ -88,6 +88,7 @@ test("the cut asks for what it lacks, then to be made, watched and made again", 
   assert.match(say({ music: [{ name: "theme", url: "x" }, { name: "sting", url: null }] }).say, /Add the sting/);
   assert.equal(say({}).at, "end");
   assert.match(say({}, running("cut")).say, /^Wait/);
+  assert.match(say({ video: "x", old: true }, running("line")).say, /^Wait/);
   assert.match(say({}, running("shoot")).say, /^Wait/); // takes can all be chosen before they are heard
   assert.equal(say({ video: "x" }).at, "watch");
   assert.match(say({ video: "x", old: true }).say, /Make it again/);

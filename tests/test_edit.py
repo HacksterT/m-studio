@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from mstudio import ffmpeg, server
+from mstudio.approvals import hashes, plan_scope, read_approval, write_approval
 from mstudio.ffmpeg import binary, run
 from mstudio.lettering import HEIGHT, WIDTH, Design, draw_note
 from mstudio.server import create_app
@@ -176,3 +177,98 @@ def test_the_page_gets_a_note_and_only_a_sound_one(web):
     ):
         assert web.get(at, params={"text": "a"} | bad).status_code in (400, 422), bad
     assert "could not draw" in web.get(at, params={"text": "漢字"}).json()["detail"]
+
+
+@pytest.fixture
+def paid_for(root):
+    (root / "sample/voices.json").write_text('{"voiceover": "leo"}')
+    scope = plan_scope("sample/s01e01", root)
+    write_approval(scope, 5, hashes(scope))
+    return scope
+
+
+def add(web, **body) -> dict:
+    """Add a line, and wait for it to be read."""
+    line = {"name": "E01-S02", "at": 1.25, "words": "It was in the drawer.", "keep": True} | body
+    answer = web.post(f"{ONE}/line", json=line)
+    assert answer.status_code == 200, answer.text
+    while (job := web.get("/api/job").json())["running"]:
+        threading.Event().wait(0.01)
+    return job
+
+
+def test_a_line_is_added_where_the_scene_was_paused(web, path, paid_for, fake):
+    before = web.get(AT).json()["timeline"]
+    assert add(web)["error"] is None
+    assert [body for _, body in fake.paid] == [{"text": "It was in the drawer.", "voice_id": "leo"}]
+    after = web.get(AT).json()
+    before["shots"][1]["vo"] = [{"file": "vo/E01-S02", "at": 1.25, "gain_db": 0}]
+    assert after["timeline"] == before
+    assert after["voices"]["vo/E01-S02"]["url"]
+    line = web.get(ONE).json()["cut"]["voiceover"][0]
+    assert (line["file"], line["words"], line["old"]) == (
+        "vo/E01-S02",
+        "It was in the drawer.",
+        False,
+    )
+    assert read_approval(paid_for).holds
+    assert read_approval(paid_for).limit_usd == 5
+
+
+def test_a_second_line_on_a_scene_leaves_the_first_and_is_read_again_alone(web, paid_for, fake):
+    for words in ("One.", "Two."):
+        assert add(web, words=words)["error"] is None
+    files = [v["file"] for v in web.get(AT).json()["timeline"]["shots"][1]["vo"]]
+    assert files == ["vo/E01-S02", "vo/E01-S02-2"]
+    web.post(f"{ONE}/voiceover", json={"again": ["vo/E01-S02-2"]})
+    while web.get("/api/job").json()["running"]:
+        threading.Event().wait(0.01)
+    said = [body["text"] for _, body in fake.paid]
+    assert (said.count("One."), said.count("Two.")) == (1, 2)
+
+
+@pytest.mark.parametrize(
+    ("body", "why"),
+    [
+        ({"words": "[sigh]"}, "no words to read"),
+        ({"words": " "}, "no words to read"),
+        ({"name": "E01-S99"}, "has no shot E01-S99"),
+    ],
+)
+def test_a_line_that_cannot_be_added_costs_and_changes_nothing(
+    web, path, paid_for, fake, body, why
+):
+    script = path.with_name("script.md")
+    was = script.read_text(), path.read_text()
+    assert why in add(web, **body)["error"]
+    assert fake.paid == []
+    assert (script.read_text(), path.read_text()) == was
+
+
+def test_a_line_that_cannot_be_read_is_not_added(web, path, paid_for, fake, root):
+    script = path.with_name("script.md")
+    was = script.read_text(), path.read_text()
+    fake.off = True
+    assert add(web)["error"]
+    fake.off = False
+    (root / "sample/voices.json").write_text("{}")
+    assert "Choose a voice in Cast" in add(web)["error"]
+    (path.parent / "approvals.json").unlink()
+    (root / "sample/voices.json").write_text('{"voiceover": "leo"}')
+    assert "no approved plan" in add(web)["error"]
+    assert fake.paid == []
+    assert (script.read_text(), path.read_text()) == was
+
+
+def test_the_cut_is_not_changed_while_a_line_is_added(web, paid_for, fake):
+    page = web.get(AT).json()
+    tried = []
+
+    def meanwhile() -> None:
+        fake.during = None
+        tried.append(save(web, page["was"], page["timeline"]))
+
+    fake.during = meanwhile
+    assert add(web)["error"] is None
+    assert tried[0].status_code == 400
+    assert "a line is being added" in tried[0].json()["detail"]

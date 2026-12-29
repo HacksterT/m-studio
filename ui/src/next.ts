@@ -106,6 +106,7 @@ export function lacks(e: Episode): Next | null {
 function cut(e: Episode, doing: string | null): Next | null {
   if (doing === "cut") return wait("the cut is made");
   if (doing === "voiceover") return wait("the voiceover is made");
+  if (doing === "line") return wait("the new line is read");
   if (doing === "shoot") return wait("the last takes are rendered and checked");
   const lacking = lacks(e);
   if (lacking) return lacking;

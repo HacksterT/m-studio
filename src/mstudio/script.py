@@ -202,6 +202,39 @@ def with_line(text: str, shot: str, line: str, words: str) -> str:
     return changed
 
 
+def with_new_line(text: str, shot: str, words: str) -> str:
+    """The script with one more line of voiceover, and nothing else in it touched.
+
+    It goes after the shot's other lines, since a line's file is named by its place among them.
+    """
+    was, words = parse_episode(text), " ".join(words.split())
+    if not without_tags(words):
+        raise ParseError([Problem(1, "there are no words to read in it")])
+    order = [s.id for s in was.shots]
+    lines, spoken = text.split("\n"), list(was.voiceover)
+    first = max((i + 1 for i, v in enumerate(spoken) if v.shot == shot), default=0)
+    later = order[order.index(shot) + 1 :]
+    place = next((i for i in range(first, len(spoken)) if spoken[i].shot in later), len(spoken))
+    item = f'- {shot.split("-")[1]}: "{words}"'
+    heads = [n for n, line in enumerate(lines) if line.strip().startswith("## ")]
+    kinds = {_kind(lines[n].strip()[3:].strip()): n for n in reversed(heads)}
+    if place < len(spoken):
+        at, new = spoken[place].line - 1, [item]
+    else:
+        head = kinds.get("VO", kinds["Shots"])
+        at = next((n for n in heads if n > head), len(lines))
+        while not lines[at - 1].strip():
+            at -= 1
+        new = [item] if spoken else ["", item] if "VO" in kinds else ["", "## VO", "", item]
+    changed = "\n".join([*lines[:at], *new, *lines[at:]])
+    now = parse_episode(changed)
+    spoken.insert(place, VoiceLine(shot, words, 0))
+    wanted = replace(was, voiceover=tuple(spoken), sections=now.sections)
+    if _unplaced(now) != _unplaced(wanted):
+        raise ParseError([Problem(at + 1, f"those words would not read as {shot}'s voiceover")])
+    return changed
+
+
 def with_story(text: str, words: str) -> str:
     """The script with what is under ## Script replaced, and nothing else in it touched."""
     was = parse_episode(text)

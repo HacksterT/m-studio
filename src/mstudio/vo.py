@@ -13,10 +13,12 @@ place. vo/ is not in git, and a fresh checkout fetches what was made here back f
 
 import hashlib
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from mstudio.approvals import plan_scope
 from mstudio.files import read_picks, write, write_picks
+from mstudio.lettering import read_design
 from mstudio.media import Media, MediaError
 from mstudio.problem import ParseError, StudioError
 from mstudio.prompt import write_prompt
@@ -30,7 +32,8 @@ from mstudio.series import (
     series_dir,
 )
 from mstudio.spend import Budget, dollars
-from mstudio.timeline import voice_files
+from mstudio.timeline import FILE, Voice, make_timeline, read_timeline, render, voice_files
+from mstudio.words import add_line, try_line
 
 SOUNDS = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".aif", ".aiff", ".ogg")
 
@@ -56,12 +59,13 @@ def make_voiceover(
     again: tuple[str, ...] = (),
     root: Path = SERIES_DIR,
 ) -> None:
-    """Make each line that has no file, and new readings of the shots in `again`."""
+    """Make each line that has no file, and new readings of those in `again`, each a shot for all
+    of its lines, or one line's file."""
     plan = plan_episode(episode, root)
     folder = episode_dir(episode, root)
     series = episode.split("/")[0]
     lines = voice_files(plan)
-    if unknown := [shot for shot in again if shot not in {shot for _, shot, _ in lines}]:
+    if unknown := [shot for shot in again if shot not in {n for f, s, _ in lines for n in (f, s)}]:
         raise StudioError(f"{episode} has no voiceover on {', '.join(unknown)}")
     if not lines:
         say(f"{episode} has no voiceover")
@@ -75,15 +79,16 @@ def make_voiceover(
         picks = read_picks(folder)
         made, here = picks.get(name), find_sound(folder, name)
         what, more = f"voiceover {name}", f"mstudio vo {episode} --again {shot}"
-        if here and not made and shot in again:
+        anew = shot in again or name in again
+        if here and not made and anew:
             raise StudioError(f"{here} was put there by hand. Move it away to have one made")
-        if here and shot not in again:
+        if here and not anew:
             if made and (made["text"], made["voice"]) != (words, voice):
                 say(f"{shot}  its words or voice have changed. Make it again with: {more}")
             else:
                 say(f"{shot}  {here.name} is here")
             continue
-        if made and shot not in again and (made["text"], made["voice"]) == (words, voice):
+        if made and not anew and (made["text"], made["voice"]) == (words, voice):
             try:
                 write(folder / f"{name}.mp3", media.download(made["url"]))
             except MediaError as e:
@@ -95,7 +100,7 @@ def make_voiceover(
                 ) from None
             say(f"{shot}  fetched back, no charge")
             continue
-        if what in lost and shot not in again:
+        if what in lost and not anew:
             say(f"{shot}  was asked for and its answer lost, so it was not asked for again: {more}")
             continue
         if not voice:
@@ -103,15 +108,69 @@ def make_voiceover(
                 f'{shot} has voiceover, and voices.json has no "{VOICEOVER}" voice. Name one, or'
                 f" put the sound at {folder / name}.wav or .mp3"
             )
-        answer = media.synthesize(budget, what, words, voice)
-        # Recorded before it is copied, so a stop between the two costs nothing.
-        entry = {"run_id": answer.get("run_id"), "url": answer["url"]}
-        write_picks(folder, picks | {name: entry | {"voice": voice, "text": words}})
-        if here:
-            set_aside(here)
-        write(folder / f"{name}.mp3", media.download(answer["url"]))
-        cost = answer.get("cost_usd")
-        say(f"{shot}  made, {'cost not known' if cost is None else dollars(cost)}")
+        _read_line(folder, name, shot, words, voice, budget, media, say)
+
+
+def _read_line(
+    folder: Path,
+    name: str,
+    shot: str,
+    words: str,
+    voice: str,
+    budget: Budget,
+    media: Media,
+    say: Say,
+) -> None:
+    answer = media.synthesize(budget, f"voiceover {name}", words, voice)
+    # Recorded before it is copied, so a stop between the two costs nothing.
+    entry = {"run_id": answer.get("run_id"), "url": answer["url"]}
+    write_picks(folder, read_picks(folder) | {name: entry | {"voice": voice, "text": words}})
+    if here := find_sound(folder, name):
+        set_aside(here)
+    write(folder / f"{name}.mp3", media.download(answer["url"]))
+    cost = answer.get("cost_usd")
+    say(f"{shot}  made, {'cost not known' if cost is None else dollars(cost)}")
+
+
+def add_voiceover(
+    episode: str,
+    shot: str,
+    at: float,
+    words: str,
+    keep: bool,
+    media: Media,
+    say: Say,
+    root: Path = SERIES_DIR,
+) -> None:
+    """Read a new line, then put it in the script and in the cut, `at` seconds into its shot.
+
+    It is read first, so a line that could not be is in neither. `keep` is as in words.py.
+    """
+    words = " ".join(words.split())
+    try_line(episode, shot, words, root)
+    plan, folder = plan_episode(episode, root), episode_dir(episode, root)
+    series = folder.parent.parent
+    path = folder / FILE
+    if path.is_file():
+        timeline = read_timeline(path)
+    else:
+        timeline = make_timeline(plan, read_picks(folder), read_design(series))
+    if shot not in {s.id for s in timeline.shots}:
+        raise StudioError(f"{shot} is left out of the cut. Put it back first")
+    voice = read_voices(series.name, read_cast(series.name, root), root).get(VOICEOVER)
+    if not voice:
+        raise StudioError("nobody is chosen to read voiceover yet. Choose a voice in Cast")
+    n = 1 + sum(v.shot == shot for v in plan.episode.voiceover)
+    name = f"vo/{shot}{f'-{n}' if n > 1 else ''}"
+    _read_line(folder, name, shot, words, voice, Budget(plan_scope(episode, root)), media, say)
+    add_line(episode, shot, words, keep, root)
+    shots = (
+        replace(s, vo=(*(v for v in s.vo if v.file != name), Voice(name, round(at, 2))))
+        if s.id == shot
+        else s
+        for s in timeline.shots
+    )
+    write(path, render(replace(timeline, shots=tuple(shots))).encode())
 
 
 def heard_file(series: Path, voice: str, line: str) -> Path:
