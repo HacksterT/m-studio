@@ -18,7 +18,7 @@ export function nextFor(e: Episode, here: StepKey, job: Job | null): Next {
   const doing = job?.running && job.episode === e.name ? job.kind : null;
   if (now && place(here) > place(now.key)) return { say: `${now.label} comes first.`, go: now.key };
 
-  const next = { cast, plan, shots, cut, release }[here](e, doing);
+  const next = { cast, plan, board, shots, cut, release }[here](e, doing);
   if (next) return next;
   const after = e.steps[place(here) + 1];
   if (!after) return { say: "This episode is finished." };
@@ -54,6 +54,18 @@ function cast(e: Episode, doing: string | null): Next | null {
 function plan(e: Episode): Next | null {
   if (e.gates.plan.state === "approved") return null;
   return { say: "Read through the shots, then approve a budget at the end.", at: "budget" };
+}
+
+/** The openings in order, then the lines, then watching it. The step is done once each shot has an opening. */
+function board(e: Episode, doing: string | null): Next | null {
+  if (doing === "stills") return wait("the stills are made");
+  if (doing === "read") return wait("the lines are read");
+  if (e.shots.some((s) => s.takes.length > 0)) return null;
+  const shot = e.shots.find((s) => s.start.kind === "fresh");
+  if (shot) return { say: `${shot.id}: choose how it opens, or leave it and go on.`, at: "now" };
+  const silent = [...e.shots.flatMap((s) => s.readings), ...e.cut.voiceover].some((l) => !l.url);
+  if (silent) return e.media_off ? connect : { say: "Have the lines read, with the button at the end.", at: "end" };
+  return { say: "Play it through. Change any opening that is wrong, then go on to Shots.", at: "rough" };
 }
 
 /** Shots with takes to choose from, once all of a shot's takes are here. */

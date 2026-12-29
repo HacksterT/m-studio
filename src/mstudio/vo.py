@@ -1,20 +1,25 @@
-"""Make an episode's voiceover, a file to each line under ## VO.
+"""Make an episode's voiceover, a file to each line under ## VO, and rough readings of the rest.
 
 vo/<shot>.mp3     the line, made here or put there by hand. Any sound file with that name is used
 vo/earlier/       readings that --again replaced
 picks.json        "vo/<shot>": what was made here, and where media-services keeps it
 
+audio/voices/<voice>-<line>.mp3, in the series' folder, is a voice saying a line: an audition, or
+a storyboard's reading of what is spoken in a shot. It never reaches a cut.
+
 A file that is there always wins, so a line recorded or made elsewhere only has to be put in
 place. vo/ is not in git, and a fresh checkout fetches what was made here back for free.
 """
 
+import hashlib
 from collections.abc import Callable
 from pathlib import Path
 
 from mstudio.approvals import plan_scope
 from mstudio.files import read_picks, write, write_picks
 from mstudio.media import Media, MediaError
-from mstudio.problem import StudioError
+from mstudio.problem import ParseError, StudioError
+from mstudio.prompt import write_prompt
 from mstudio.series import (
     SERIES_DIR,
     VOICEOVER,
@@ -22,6 +27,7 @@ from mstudio.series import (
     plan_episode,
     read_cast,
     read_voices,
+    series_dir,
 )
 from mstudio.spend import Budget, dollars
 from mstudio.timeline import voice_files
@@ -106,6 +112,36 @@ def make_voiceover(
         write(folder / f"{name}.mp3", media.download(answer["url"]))
         cost = answer.get("cost_usd")
         say(f"{shot}  made, {'cost not known' if cost is None else dollars(cost)}")
+
+
+def heard_file(series: Path, voice: str, line: str) -> Path:
+    """Where a voice saying a line is kept, made or not."""
+    said = hashlib.sha256(line.encode()).hexdigest()[:8]
+    return series / "audio" / "voices" / f"{voice}-{said}.mp3"
+
+
+def read_lines(episode: str, media: Media, say: Say, root: Path = SERIES_DIR) -> None:
+    """Have each line spoken in a shot read by its character's voice, for the storyboard.
+
+    One that was heard before, in an audition too, is not made again.
+    """
+    plan, series = plan_episode(episode, root), episode.split("/")[0]
+    cast, folder = read_cast(series, root), series_dir(series, root)
+    voices, budget = read_voices(series, cast, root), Budget(plan_scope(episode, root))
+    for p in plan.shots:
+        try:
+            lines = write_prompt(p.shot, cast.assets, cast.refs).lines
+        except ParseError:  # the shot itself says what is wrong
+            continue
+        for tag, line in lines:
+            if tag not in voices:
+                raise StudioError(f"{tag} speaks in {p.shot.id} and has no voice yet")
+            sound = heard_file(folder, voices[tag], line)
+            if sound.is_file():
+                continue
+            answer = media.synthesize(budget, f"reading {p.shot.id}", line, voices[tag])
+            write(sound, media.download(answer["url"]))
+            say(f"{p.shot.id}  {tag} read")
 
 
 def set_aside(sound: Path) -> None:

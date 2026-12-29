@@ -67,13 +67,15 @@ scripts/m-studio-start.sh     # builds it, starts it and opens http://127.0.0.1:
 scripts/m-studio-stop.sh
 ```
 
-It follows an episode through five steps: cast, plan and budget, shots, cut, release. Each button does what the matching command below does, so the page and the commands can be mixed. The green bar says what to do next, and the button that moves a step forward is at its end. Buttons that spend show their price and stay off until Troy approves a limit on the page or with `mstudio approve`.
+It follows an episode through six steps: cast, plan and budget, storyboard, shots, cut, release. Each button does what the matching command below does, so the page and the commands can be mixed. The green bar says what to do next, and the button that moves a step forward is at its end. Buttons that spend show their price and stay off until Troy approves a limit on the page or with `mstudio approve`.
 
 The button at the top says whether media-services is connected. The scripts never start or stop it. Without it the page works, apart from making new pictures, clips and voiceover. Starting or stopping leaves a studio alone while it is busy with a job.
 
 The Cast step opens with the characters as `bible.md` describes them, read from its `## Characters` section, where each `###` heading begins with the name. It also lets each voice be heard saying a line from the episode before it is chosen. Clips take only media-services' built-in voices, and the voiceover can use a custom one.
 
-In the Shots step each shot can start from its portraits and place, from a new still, or from the last frame of the shot before. When that one is somewhere else, as a flashback is, the last frame of the nearest earlier shot in the same place is offered too. A new still has its own prompt there, for the one moment it shows, and only the people it names are drawn from their portraits. The frame is shown before the shot is paid for. The choice is kept in the episode's `starts.json`, and `mstudio shoot` follows it.
+The Storyboard step shows every shot's opening picture in order, and plays them for as long as each shot will run, with its lines read aloud. A reading costs under a cent and never reaches the cut. It is there to find what is wrong while changing it costs cents. A shot can be rendered without it.
+
+In the Storyboard and Shots steps each shot can start from its portraits and place, from a new still, or from the last frame of the shot before. When that one is somewhere else, as a flashback is, the last frame of the nearest earlier shot in the same place is offered too. A new still has its own prompt there, for the one moment it shows, and only the people it names are drawn from their portraits. The frame is shown before the shot is paid for. The choice is kept in the episode's `starts.json`, and `mstudio shoot` follows it.
 
 A shot's words can be edited there too, which changes `script.md`. Saving approves the same limit again if it was in force, as the button says.
 

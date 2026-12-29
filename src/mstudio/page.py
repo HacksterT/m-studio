@@ -34,11 +34,12 @@ from mstudio.spend import Budget
 from mstudio.starts import STILLS, last_of, lasts, still_base, still_words, stills
 from mstudio.timeline import FILE as TIMELINE
 from mstudio.timeline import voice_files
-from mstudio.vo import find_sound
+from mstudio.vo import find_sound, heard_file
 
 STEPS = (
     ("cast", "Cast"),
     ("plan", "Plan and budget"),
+    ("board", "Storyboard"),
     ("shots", "Shots"),
     ("cut", "Cut"),
     ("release", "Release"),
@@ -89,6 +90,9 @@ def show_episode(name: str, media: Media, root: Path = SERIES_DIR) -> dict:
     done = {
         "cast": all(p["state"] == "chosen" for p in pictures) and not voiceless,
         "plan": gates["plan"]["state"] == "approved",
+        # Once a clip is made the board has done its work, or was passed over.
+        "board": any(s["takes"] for s in shots)
+        or all(s["start"]["url"] or s["start"]["kind"] == "last" for s in shots),
         "shots": all(s["chosen"] for s in shots),
         "cut": cut["video"] is not None,
         "release": cut["released"] is not None,
@@ -228,6 +232,9 @@ def _shots(
                 "words": shot.plan.shot.prompt,
                 "audio": shot.plan.shot.audio,
                 "lines": [list(line) for line in shot.prompt.lines] if shot.prompt else [],
+                "readings": _readings(
+                    root / run.plan.name.split("/")[0], shot, voices, prices, root
+                ),
                 "sent": shot.prompt.text if shot.prompt else None,
                 "pictures": list(shot.pictures),
                 "missing": run.missing([shot]),
@@ -239,6 +246,26 @@ def _shots(
                 "price": run.price(shot, prices) if prices else 0,
                 "takes": takes,
                 "chosen": chosen,
+            }
+        )
+    return found
+
+
+def _readings(
+    series: Path, shot: Ready, voices: dict[str, str], prices: Prices | None, root: Path
+) -> list[dict]:
+    """Each spoken line as the storyboard plays it, in the character's voice if it was read."""
+    found = []
+    for tag, line in shot.prompt.lines if shot.prompt else ():
+        sound = heard_file(series, voices.get(tag, ""), line)
+        made = sound.is_file()
+        found.append(
+            {
+                "who": tag,
+                "words": line,
+                "url": file_url(sound, root) if made else None,
+                "seconds": length_of(sound) if made else None,
+                "price": prices.narration(line) if prices else 0,
             }
         )
     return found
@@ -288,6 +315,7 @@ def _cut(
                 "shot": shot,
                 "words": words,
                 "url": file_url(sound, root) if sound else None,
+                "seconds": length_of(sound) if sound else None,
                 "price": prices.narration(words) if prices else 0,
                 "old": made is not None
                 and (made["text"], made["voice"]) != (words, voices.get(VOICEOVER)),

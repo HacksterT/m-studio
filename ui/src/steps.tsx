@@ -320,7 +320,7 @@ export function PlanStep() {
         </p>
       </BudgetGate>
       <End say={approved ? "The budget is approved. Nothing has been rendered yet." : "Approve a budget above first."}>
-        <GoOn to="shots" ready={approved} />
+        <GoOn to="board" ready={approved} />
       </End>
     </>
   );
@@ -554,7 +554,7 @@ function Words(props: {
 const STARTS = { fresh: "Portraits and place", still: "A new still" };
 
 /** What the shot opens on, seen before it is paid for. */
-function StartFrom({ shot, toStill, onStill }: { shot: Shot; toStill: boolean; onStill: (on: boolean) => void }) {
+export function StartFrom({ shot, toStill, onStill }: { shot: Shot; toStill: boolean; onStill: (on: boolean) => void }) {
   const { episode, act, busy } = useStudio();
   const { start } = shot;
   const [draft, setDraft] = useState<string | null>(null);

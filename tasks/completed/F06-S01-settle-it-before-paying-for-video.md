@@ -1,7 +1,7 @@
 ---
 type: parking-lot-item
 feature: F06
-status: draft
+status: completed
 created: 2026-12-28
 priority: should-have
 ---
@@ -11,6 +11,8 @@ priority: should-have
 **Feature:** F06, Parking Lot
 **Captured from:** Troy asking, after making the seven shots of the first real episode by hand on the page, how to make the workflow more successful and more automated.
 **Priority:** Should-Have
+
+> It was bigger than one story, so it became [F07](../F07-settle-it-before-paying.md) on 2026-12-28. What is done and what is left is kept there, and the boxes below are not.
 
 ## Summary
 

@@ -6,7 +6,6 @@ audio/voices/<voice>-<line>.mp3   what has been heard. Not in git, and never mad
 An audition is paid for from the cast's approved limit, like the pictures.
 """
 
-import hashlib
 from pathlib import Path
 
 from mstudio.approvals import refs_scope
@@ -24,6 +23,7 @@ from mstudio.series import (
     series_dir,
 )
 from mstudio.spend import Budget
+from mstudio.vo import heard_file
 
 
 def parts(episode: str, root: Path = SERIES_DIR) -> dict[str, str]:
@@ -55,7 +55,7 @@ def open_voices(episode: str, media: Media, root: Path = SERIES_DIR) -> dict:
     for tag, line in parts(episode, root).items():
         heard = {}
         for voice in {v["id"] for v in voices} | {chosen.get(tag, "")} - {""}:
-            sound = _heard(series, voice, line, root)
+            sound = heard_file(series_dir(series, root), voice, line)
             if sound.is_file():
                 heard[voice] = file_url(sound, root)
         shown.append(
@@ -75,7 +75,7 @@ def audition(episode: str, tag: str, voice: str, media: Media, root: Path = SERI
     """This voice saying this part's line. One that was made before is only found again."""
     line = _part(episode, tag, root)
     series = episode.split("/")[0]
-    sound = _heard(series, voice, line, root)
+    sound = heard_file(series_dir(series, root), voice, line)
     if not sound.is_file():
         _check(voice, tag, media)
         budget = Budget(refs_scope(series, root))
@@ -109,8 +109,3 @@ def _check(voice: str, tag: str, media: Media) -> None:
             f"{found['name']} is a custom voice, and clips can only be made with the built-in"
             " ones. It can read the voiceover"
         )
-
-
-def _heard(series: str, voice: str, line: str, root: Path) -> Path:
-    said = hashlib.sha256(line.encode()).hexdigest()[:8]
-    return series_dir(series, root) / "audio" / "voices" / f"{voice}-{said}.mp3"

@@ -3,10 +3,12 @@ import { type Episode, get, type Job, type Link, post, put, type Series, type St
 import { nextFor } from "./next";
 import { StudioContext } from "./parts";
 import { Cast, CutStep, PlanStep, Release, Shots } from "./steps";
+import { Board } from "./storyboard";
 
 const STEP: Record<StepKey, () => ReactNode> = {
   cast: Cast,
   plan: PlanStep,
+  board: Board,
   shots: Shots,
   cut: CutStep,
   release: Release,
@@ -151,6 +153,10 @@ export function App() {
 
   const here = route.step && route.step in STEP ? route.step : episode?.steps.find((s) => s.now)?.key;
   const Step = here && STEP[here];
+  // Kept in the address, or the page would leave a step the moment it is done.
+  useEffect(() => {
+    if (!route.step && here && episode?.name === name) location.replace(`#/${name}/${here}`);
+  }, [route.step, here, episode?.name, name]);
   useEffect(() => {
     scrollTo(0, 0);
   }, [name, here]);

@@ -1,4 +1,4 @@
-export type StepKey = "cast" | "plan" | "shots" | "cut" | "release";
+export type StepKey = "cast" | "plan" | "board" | "shots" | "cut" | "release";
 
 export interface Gate {
   state: "none" | "approved" | "withdrawn";
@@ -37,6 +37,8 @@ export interface Shot {
   words: string;
   audio: string;
   lines: [string, string][];
+  /** The same lines read for the storyboard, where they were. */
+  readings: { who: string; words: string; url: string | null; seconds: number | null; price: number }[];
   sent: string | null;
   pictures: string[];
   missing: string[];
@@ -71,7 +73,7 @@ export interface Cut {
   timeline: boolean;
   problem: string | null;
   waiting: string[];
-  voiceover: { shot: string; words: string; url: string | null; price: number; old: boolean }[];
+  voiceover: { shot: string; words: string; url: string | null; seconds: number | null; price: number; old: boolean }[];
   music: { name: string; url: string | null }[];
   video: string | null;
   made_at: number | null;
